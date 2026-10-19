@@ -12,6 +12,10 @@ class User(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     biography = Column(String, nullable=True) # Plain text.
     is_admin = Column(Boolean, server_default="false", nullable=False)
+
+    email = Column(String, unique=True, nullable=True)  # nullable: existing accounts have none
+    approve_followers = Column(Boolean, server_default="false", nullable=False)
+
     projects = relationship("Project", back_populates="owner")
     posts = relationship("Post", back_populates="author")
     
@@ -39,7 +43,7 @@ class Post(Base):
     author_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     date_posted = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     published = Column(Boolean, server_default="true", nullable=False)
-    on_main_devlog = Column(Boolean, server_default="false", nullable=False)
+    visibility = Column(String, server_default="public", nullable=False)  # "public" | "followers" | "close_friends"
 
     author = relationship("User", back_populates="posts")
     project = relationship("Project", back_populates="posts")
@@ -55,3 +59,19 @@ class Follow(Base):
     status = Column(String, server_default="accepted", nullable=False)  # "pending" | "accepted"
     followed_time = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
+class CloseFriend(Base):
+    """friend_id is on owner_id's close friends list."""
+    __tablename__ = "close_friends"
+
+    owner_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    friend_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class Like(Base):
+    """A user liking a post."""
+    __tablename__ = "likes"
+
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    post_id = Column(Integer, ForeignKey("posts.id"), primary_key=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
