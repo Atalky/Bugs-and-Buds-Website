@@ -311,6 +311,22 @@ def toggle_follow(request: Request, username: str, db: Session = Depends(get_db)
     return RedirectResponse(url=f"/profile/{username}", status_code=status.HTTP_303_SEE_OTHER)
 
 '''
+Find users: search
+'''
+@app.get("/search", include_in_schema=False)
+def search(request: Request, q: str = "", db: Session = Depends(get_db)):
+    q = q.strip()
+    users = []
+    if q:
+        users = (
+            db.query(User)
+            .filter(User.username.icontains(q, autoescape=True))
+            .order_by(User.username)
+            .limit(20)
+            .all()
+        )
+    return templates.TemplateResponse(request, "search.html", {"q": q, "users": users})
+'''
 Blog
 '''
 blogs : list[dict] = [

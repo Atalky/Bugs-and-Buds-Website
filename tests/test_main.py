@@ -215,3 +215,22 @@ def test_logout_clears_session():
     assert response.status_code == 303
     after = user_client.get("/profile", follow_redirects=False)
     assert after.headers["location"] == "/login"
+
+'''
+Username searching
+'''
+
+def test_search_finds_user_by_part_of_name():
+    _, username = _new_user()
+    response = client.get(f"/search?q={username[-6:]}")
+    assert response.status_code == 200
+    assert f'href="/profile/{username}"' in response.text
+
+
+def test_search_with_no_match():
+    response = client.get("/search?q=nobody_has_this_name_xyz")
+    assert "No accounts match" in response.text
+
+
+def test_search_empty_query_shows_prompt():
+    assert "Type a username" in client.get("/search").text
