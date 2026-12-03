@@ -238,3 +238,26 @@ def test_search_empty_query_shows_prompt():
 def test_navbar_has_no_chatbot_link():
     response = client.get("/")
     assert 'AI Chat bot' not in response.text
+
+#Post create
+def test_create_post_requires_login():
+    logged_out = TestClient(app)     # fresh browser, no cookie
+    response = logged_out.post(
+        "/api/blog",
+        json={"title": "Test", "content": "Test content"},
+    )
+    assert response.status_code == 401
+
+def test_create_post_uses_logged_in_username():
+    user_client, username = _new_user()                 # logged-in browser + its username
+    title = f"Post by {_unique_username()}"                     # unique, so we find exactly this post
+
+    response = user_client.post(
+        "/api/blog",
+        json={"title": title, "content": "Test content"},
+    )
+    assert response.status_code == 201
+
+    page = user_client.get("/blog").text
+    assert title in page
+    assert username in page

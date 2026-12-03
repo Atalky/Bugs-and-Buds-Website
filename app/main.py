@@ -150,11 +150,15 @@ Create Blog
 '''
 
 @app.post("/api/blog", response_model=BlogResponse, status_code=status.HTTP_201_CREATED)
-def create_blog(payload: BlogCreate):
+def create_blog(payload: BlogCreate, request : Request, db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+
+    if viewer is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Log in to post")
     new_id = max((blog["id"] for blog in blogs), default=0) + 1
     new_blog = {
         "id": new_id,
-        "author": "Atal",
+        "author": viewer.username,
         "title": payload.title,
         "content": payload.content,
         "date_posted": date.today().isoformat(),
