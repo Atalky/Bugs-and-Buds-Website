@@ -6,3 +6,6 @@ blog.db
 .env
 node_modules/
 *.sqlite3
+
+# Local AI assistant notes
+CLAUDE.md

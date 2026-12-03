@@ -54,10 +54,11 @@
           <li class="nav-item">
               <a class="nav-link{% if request.url.path.startswith('/blog') %} active{% endif %}" href="/blog"{% if request.url.path.startswith('/blog') %} aria-current="page"{% endif %}>Devlog</a>
           </li>
+          {# AI chatbot link hidden until the feature is built.
           <li class="nav-item">
               <a class="nav-link" href="#">AI Chat bot</a>
           </li>
-
+          #}
           
           <!-- Dropdown: https://getbootstrap.com/docs/5.3/components/dropdowns/ -->
           <li class="nav-item dropdown">

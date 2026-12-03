@@ -234,3 +234,7 @@ def test_search_with_no_match():
 
 def test_search_empty_query_shows_prompt():
     assert "Type a username" in client.get("/search").text
+
+def test_navbar_has_no_chatbot_link():
+    response = client.get("/")
+    assert 'AI Chat bot' not in response.text
