@@ -1,28 +1,36 @@
-# My Blog
+# Bugs & Buds
 
-FastAPI blog starter with server-rendered pages (Jinja2) and a SQLite database via SQLAlchemy.
+A devlog web app where developers can build in public. Live at [atal-devlog.onrender.com](https://atal-devlog.onrender.com).
 
-## Setup
+## Features
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+- Registration and login, with Argon2 password hashing and session-based auth
+- User profiles, following and account search
+- Devlog posts and a JSON API
+- Posts are still held in memory. Moving them into PostgreSQL is in progress.
+
+## Tech
+
+Python, FastAPI, SQLAlchemy, PostgreSQL (Neon), Jinja2, Docker, pytest, GitHub Actions, Render
+
+## Run it locally
+
+Needs [uv](https://docs.astral.sh/uv/) and a PostgreSQL database. Create a `.env` file with:
+
+```
+DATABASE_URL=postgresql://user:password@localhost:5432/your_db
+SECRET_KEY=any-long-random-string
 ```
 
-## Run
+Then run:
 
-```powershell
-uvicorn app.main:app --reload
+```
+uv sync
+uv run uvicorn app.main:app --reload
 ```
 
-Visit http://127.0.0.1:8000
+## Tests
 
-## Structure
+`uv run pytest -v`
 
-- `app/main.py` - routes
-- `app/models.py` - SQLAlchemy models
-- `app/schemas.py` - Pydantic schemas (used by the JSON API)
-- `app/database.py` - DB engine/session setup
-- `app/templates/` - Jinja2 HTML templates
-- `app/static/` - CSS/JS/images
+GitHub Actions runs the tests against a real PostgreSQL service on every push to `main`.
