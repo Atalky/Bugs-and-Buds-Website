@@ -33,7 +33,7 @@
             {% for post in posts %}
               <li class="list-group-item">
                 <a href="{{ url_for('blog_detail', blog_id=post.id) }}">{{ post.title }}</a>
-                <div class="text-muted small">{{ post.date_posted }}</div>
+                <div class="text-muted small">{{ post.date_posted.strftime("%d %b %Y") }}</div>
               </li>
             {% endfor %}
           </ul>

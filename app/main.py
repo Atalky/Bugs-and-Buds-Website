@@ -38,15 +38,19 @@ Base.metadata.create_all(bind=engine)
 Index
 '''
 @app.get("/", include_in_schema=False)
-def home(request: Request):
-    all_posts = get_blogs()
-    recent_posts = list(reversed(all_posts[-3:]))
+def home(request: Request, db: Session = Depends(get_db)):
+    recent_posts = (
+        db.query(Post)
+        .filter(Post.published == True, Post.visibility == "public")
+        .order_by(Post.date_posted.desc())
+        .limit(3)
+        .all()
+    )
     latest_post = recent_posts[0] if recent_posts else None
     return templates.TemplateResponse(
         request, "index.html",
         {"recent_posts": recent_posts, "latest_post": latest_post},
     )
-
 
 '''
 Tech Projects
@@ -96,7 +100,12 @@ def profile_page(request: Request, username: str, db: Session = Depends(get_db))
     follower_count = db.query(Follow).filter(Follow.followed_id == user.id, Follow.status == "accepted").count()
     following_count = db.query(Follow).filter(Follow.follower_id == user.id, Follow.status == "accepted").count()
 
-    user_posts = [blog for blog in get_blogs() if blog["author"] == user.username]
+    user_posts = (
+        db.query(Post)
+        .filter(Post.author_id == user.id, Post.published == True, Post.visibility == "public")
+        .order_by(Post.date_posted.desc())
+        .all()
+    )
     return templates.TemplateResponse(
         request, "profile.html",
         {

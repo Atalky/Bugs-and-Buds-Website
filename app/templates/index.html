@@ -52,7 +52,7 @@
         {% for post in recent_posts %}
         <a class="list-group-item list-group-item-action px-0 py-3 bg-transparent" href="{{ url_for('blog_detail', blog_id=post.id) }}">
           <div class="fw-medium">{{ post.title }}</div>
-          <div class="small text-body-secondary">{{ post.author }} · {{ post.date_posted }}</div>
+          <div class="small text-body-secondary">{{ post.author.username }} · {{ post.date_posted.strftime("%d %b %Y") }}</div>
         </a>
         {% endfor %}
       </div>
