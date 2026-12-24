@@ -115,13 +115,25 @@ def get_blogs():
     return blogs
 
 @app.get("/blog", include_in_schema=False)
-def blog_list(request: Request):
-    return templates.TemplateResponse(request, "blog.html", {"blogs": get_blogs()})
+def blog_list(request: Request, db: Session = Depends(get_db)):
+    posts = (
+        db.query(Post)
+        .filter(Post.published == True, Post.visibility == "public")
+        .order_by(Post.date_posted.desc())
+        .all()
+    )
+    return templates.TemplateResponse(request, "blog.html", {"blogs": posts})
 
 @app.get("/blog/{blog_id}", include_in_schema=False, name="blog_detail")
-def blog_detail(request: Request, blog_id: int):
-    found = find_blog_or_404(blog_id)
-    return templates.TemplateResponse(request, "blog_detail.html", {"blog": found})
+def blog_detail(request: Request, blog_id: int, db: Session = Depends(get_db)):
+    post = (
+        db.query(Post)
+        .filter(Post.id == blog_id, Post.published == True, Post.visibility == "public")
+        .first()
+    )
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return templates.TemplateResponse(request, "blog_detail.html", {"blog": post})
 
 
 '''
@@ -155,16 +167,23 @@ def create_blog(payload: BlogCreate, request : Request, db: Session = Depends(ge
 
     if viewer is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Log in to post")
-    new_id = max((blog["id"] for blog in blogs), default=0) + 1
-    new_blog = {
-        "id": new_id,
+    post = Post(
+    author_id=viewer.id,
+    title=payload.title,
+    content=payload.content,
+    visibility="public",
+    )
+    db.add(post)
+    db.commit()
+    db.refresh(post)
+
+    return {
+        "id": post.id,
         "author": viewer.username,
-        "title": payload.title,
-        "content": payload.content,
-        "date_posted": date.today().isoformat(),
+        "title": post.title,
+        "content": post.content,
+        "date_posted": str(post.date_posted),
     }
-    blogs.append(new_blog)
-    return new_blog
 
 
 def get_events():
