@@ -1,3 +1,4 @@
+from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 class BlogBase(BaseModel):
@@ -12,4 +13,4 @@ class BlogResponse(BlogBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    date_posted: str
+    date_posted: datetime
