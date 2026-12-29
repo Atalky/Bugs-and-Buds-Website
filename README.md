@@ -34,4 +34,6 @@ uv run uvicorn app.main:app --reload
 
 `uv run pytest -v`
 
+The tests use their own database, named after yours with `_test` added. It is recreated on every run, so your own data is left alone. Your database user needs permission to create databases.
+
 GitHub Actions runs the tests against a real PostgreSQL service on every push to `main`.
