@@ -1,23 +1,22 @@
 {# Top of a profile page. Expects the data from profile_context in main.py, plus `tab`. #}
-<h1 class="h3 mb-1 text-center">{{ profile_user.username }}</h1>
-
-<p class="text-center small text-muted mb-2">{{ follower_count }} followers · {{ following_count }} following</p>
-
-{% if viewer and viewer.id != profile_user.id %}
-  <form method="post" action="/profile/{{ profile_user.username }}/follow" class="text-center mb-3">
+<div class="d-flex justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <h1 class="h2 text-break mb-1">{{ profile_user.username }}</h1>
+    <p class="small text-body-secondary mb-2">{{ follower_count }} followers · {{ following_count }} following</p>
+    <p class="text-break mb-0{% if not profile_user.biography %} text-body-secondary{% endif %}">{{ profile_user.biography or "No bio yet." }}</p>
+  </div>
+  {% if viewer and viewer.id != profile_user.id %}
+  <form method="post" action="/profile/{{ profile_user.username }}/follow">
     {% if is_following %}
-      <button type="submit" class="btn btn-outline-secondary btn-sm">Following</button>
+      <button type="submit" class="btn btn-outline-secondary text-body">Following</button>
     {% else %}
-      <button type="submit" class="btn btn-primary btn-sm">Follow</button>
+      <button type="submit" class="btn btn-primary">Follow</button>
     {% endif %}
   </form>
-{% endif %}
-
-{% if profile_user.biography %}
-  <p class="text-center text-muted mb-4">{{ profile_user.biography }}</p>
-{% else %}
-  <p class="text-center text-muted mb-4"><em>No bio yet.</em></p>
-{% endif %}
+  {% elif viewer %}
+  <a class="btn btn-outline-secondary text-body flex-shrink-0" href="/settings/profile">{{ "Edit profile" if profile_user.biography else "Add a bio" }}</a>
+  {% endif %}
+</div>
 
 <ul class="nav nav-underline border-bottom mb-4">
   <li class="nav-item">

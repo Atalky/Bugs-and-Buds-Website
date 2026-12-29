@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="container-lg my-5">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+
+      <h1 class="h2 fw-semibold mb-4">{{ title }}</h1>
+
+      {% if error %}
+      <div class="alert alert-danger" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="/settings/profile">
+        <div class="mb-4">
+          <label for="biography" class="form-label">Bio</label>
+          {# The newline after the tag is dropped by browsers, so it doesn't end up in the bio. #}
+          <textarea class="form-control" id="biography" name="biography" rows="4" maxlength="{{ bio_max_length }}" placeholder="What are you building or learning?" aria-describedby="biography-help" autofocus>
+{{ biography }}</textarea>
+          <div id="biography-help" class="form-text">Shown at the top of your profile. Up to {{ bio_max_length }} characters.</div>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary px-4">Save changes</button>
+          <a class="btn btn-outline-secondary text-body" href="/profile/{{ viewer.username }}">Cancel</a>
+        </div>
+      </form>
+
+    </div>
+  </div>
+</div>
+
+{% endblock %}

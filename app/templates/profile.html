@@ -4,7 +4,7 @@
 <section id="profile">
   <div class="container-lg my-5">
     <div class="row justify-content-center">
-      <div class="col-12 col-md-8 col-lg-6">
+      <div class="col-12 col-lg-8">
 
         {% include "_profile_header.html" %}
 
@@ -16,14 +16,14 @@
         </div>
 
         {% if posts %}
-          <ul class="list-group">
+          <div class="list-group">
             {% for post in posts %}
-              <li class="list-group-item">
-                <a class="text-break" href="{{ url_for('blog_detail', blog_id=post.id) }}">{{ post.title }}</a>
-                <div class="text-muted small">{{ post.date_posted.strftime("%d %b %Y") }}</div>
-              </li>
+              <a class="list-group-item list-group-item-action py-3" href="{{ url_for('blog_detail', blog_id=post.id) }}">
+                <div class="fw-medium text-body-emphasis text-break">{{ post.title }}</div>
+                <div class="small text-body-secondary">{{ post.date_posted.strftime("%d %b %Y") }}</div>
+              </a>
             {% endfor %}
-          </ul>
+          </div>
         {% else %}
           <p class="text-muted">No devlog posts yet.</p>
         {% endif %}

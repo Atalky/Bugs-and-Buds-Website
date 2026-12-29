@@ -20,7 +20,7 @@
         crossorigin="anonymous">
 
   <!-- Your styles (loaded after Bootstrap so overrides win) -->
-  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}?v={{ style_version() }}">
 </head>
 
 <body class="d-flex flex-column min-vh-100">
@@ -77,6 +77,7 @@
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Account</a>
               <ul class="dropdown-menu dropdown-menu-end">
                 <li><a class="dropdown-item" href="/profile">Profile</a></li>
+                <li><a class="dropdown-item" href="/settings/profile">Edit profile</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
                   <form method="post" action="/logout">

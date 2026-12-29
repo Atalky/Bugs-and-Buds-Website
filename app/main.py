@@ -26,6 +26,8 @@ BASE_DIR = Path(__file__).resolve().parent   # always point to /Website/app, whe
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+# Goes in the stylesheet's address, so browsers fetch it again after a change instead of using an old copy.
+templates.env.globals["style_version"] = lambda: int((BASE_DIR / "static/css/style.css").stat().st_mtime)
 
 '''
 Cookies - middleware 
@@ -128,6 +130,49 @@ def profile_projects(request: Request, username: str, db: Session = Depends(get_
     return templates.TemplateResponse(
         request, "profile_projects.html", {**context, "tab": "projects", "projects": projects}
     )
+
+
+BIO_MAX_LENGTH = 300
+
+
+def profile_form(request: Request, viewer: User, biography: str, error: str | None = None):
+    return templates.TemplateResponse(
+        request, "profile_form.html",
+        {
+            "title": "Edit profile",
+            "viewer": viewer,
+            "biography": biography,
+            "bio_max_length": BIO_MAX_LENGTH,
+            "error": error,
+        },
+        status_code=status.HTTP_400_BAD_REQUEST if error else status.HTTP_200_OK,
+    )
+
+
+# Not under /profile/, where it would hide the profile of a user with the same name as the page.
+@app.get("/settings/profile", include_in_schema=False)
+def edit_profile_page(request: Request, db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    return profile_form(request, viewer, viewer.biography or "")
+
+
+@app.post("/settings/profile", include_in_schema=False)
+def edit_profile(request: Request, biography: str = Form(""), db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+
+    # Profiles show the bio as one paragraph, so line breaks become spaces.
+    biography = " ".join(clean_text(biography).split())
+    if len(biography) > BIO_MAX_LENGTH:
+        return profile_form(request, viewer, biography, error=f"Bios can be at most {BIO_MAX_LENGTH} characters.")
+
+    viewer.biography = biography or None
+    db.commit()
+    return redirect_to(f"/profile/{viewer.username}")
+
 
 '''devlog pages'''
 

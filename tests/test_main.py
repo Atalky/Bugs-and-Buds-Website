@@ -751,3 +751,44 @@ def test_explore_people_lists_accounts_in_pages():
     assert ">Next<" in pages[0] and ">Previous<" not in pages[0]
     assert ">Previous<" in pages[1]
     assert "No more people" in visitor.get("/explore?tab=people&page=10000").text
+
+
+def test_bio_can_be_changed_and_removed():
+    user, username = _new_user()
+    response = user.post(
+        "/settings/profile", data={"biography": "  Learning\r\nFastAPI <b>\x00 "}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/profile/{username}"
+    assert "Learning FastAPI &lt;b&gt;" in client.get(f"/profile/{username}").text
+    assert "Learning FastAPI &lt;b&gt;" in user.get("/settings/profile").text
+
+    user.post("/settings/profile", data={"biography": "   "})
+    assert "No bio yet." in client.get(f"/profile/{username}").text
+
+
+def test_bio_that_is_too_long_is_rejected():
+    user, username = _new_user()
+    assert user.post("/settings/profile", data={"biography": "a" * 300}, follow_redirects=False).status_code == 303
+    response = user.post("/settings/profile", data={"biography": "b" * 301})
+    assert response.status_code == 400
+    assert "at most 300" in response.text and "b" * 301 in response.text
+    assert "a" * 300 in client.get(f"/profile/{username}").text
+
+
+def test_editing_a_profile_requires_login():
+    visitor = TestClient(app)
+    for response in (
+        visitor.get("/settings/profile", follow_redirects=False),
+        visitor.post("/settings/profile", data={"biography": "Hi"}, follow_redirects=False),
+    ):
+        assert response.status_code == 303
+        assert response.headers["location"] == "/login"
+
+
+def test_only_the_owner_sees_the_edit_link():
+    owner, username = _new_user()
+    other, _ = _new_user()
+    assert "Add a bio" in owner.get(f"/profile/{username}").text
+    for visitor in (other, TestClient(app)):
+        assert "Add a bio" not in visitor.get(f"/profile/{username}").text
