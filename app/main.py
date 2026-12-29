@@ -1,4 +1,6 @@
-from fastapi import FastAPI, Request, status, HTTPException, Depends, Form
+from typing import Literal
+
+from fastapi import FastAPI, Request, status, HTTPException, Depends, Form, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -10,10 +12,11 @@ from datetime import date
 from schemas import BlogCreate, BlogResponse
 
 from .database import Base, engine, get_db
-from .models import Follow, Post, User
+from .models import Follow, Like, Post, User
 from .auth import hash_password, verify_password
 
-from sqlalchemy.orm import Session
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, joinedload
 
 # Password hashing helpers are defined in app/auth.py.
 
@@ -119,15 +122,175 @@ def profile_page(request: Request, username: str, db: Session = Depends(get_db))
     )
 '''devlog pages'''
 
-@app.get("/blog", include_in_schema=False)
-def blog_list(request: Request, db: Session = Depends(get_db)):
-    posts = (
+POSTS_PER_PAGE = 20
+TITLE_MAX_LENGTH = 100  # matches BlogBase in schemas.py
+
+
+@app.get("/explore", include_in_schema=False)
+def explore(
+    request: Request,
+    tab: Literal["latest", "following"] = "latest",
+    page: int = Query(1, ge=1, le=10000),
+    db: Session = Depends(get_db),
+):
+    """Post feed: "latest" shows everyone, "following" only people the viewer follows."""
+    viewer = current_user(request, db)
+    if tab == "following" and viewer is None:
+        return redirect_to("/login")
+
+    query = (
         db.query(Post)
+        .options(joinedload(Post.author))  # load authors in the same query, not one query per post
         .filter(Post.published == True, Post.visibility == "public")
-        .order_by(Post.date_posted.desc())
+    )
+    if tab == "following":
+        followed_ids = select(Follow.followed_id).where(
+            Follow.follower_id == viewer.id, Follow.status == "accepted"
+        )
+        query = query.filter(Post.author_id.in_(followed_ids))
+
+    # One extra row tells us whether there is another page.
+    posts = (
+        query.order_by(Post.date_posted.desc(), Post.id.desc())
+        .offset((page - 1) * POSTS_PER_PAGE)
+        .limit(POSTS_PER_PAGE + 1)
         .all()
     )
-    return templates.TemplateResponse(request, "blog.html", {"blogs": posts})
+    return templates.TemplateResponse(
+        request, "explore.html",
+        {
+            "title": "Explore",
+            "posts": posts[:POSTS_PER_PAGE],
+            "has_next": len(posts) > POSTS_PER_PAGE,
+            "page": page,
+            "tab": tab,
+            "viewer": viewer,
+        },
+    )
+
+
+@app.get("/blog", include_in_schema=False)
+def old_devlog_page():
+    """Keeps old links to the devlog page working."""
+    return redirect_to("/explore")
+
+
+def redirect_to(url: str) -> RedirectResponse:
+    # 303 makes the browser follow with a GET, so refreshing doesn't submit a form twice.
+    return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
+
+
+def get_own_post(post_id: int, viewer: User, db: Session) -> Post:
+    """Return the post if viewer wrote it, otherwise raise 404 or 403."""
+    post = db.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    if post.author_id != viewer.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only change your own posts")
+    return post
+
+
+def post_form(request: Request, title: str = "", content: str = "", post: Post | None = None, error: str | None = None):
+    """Render the write/edit form. post is None when writing a new one."""
+    return templates.TemplateResponse(
+        request, "post_form.html",
+        {
+            "title": "Edit post" if post else "Write a post",
+            "post_title": title,
+            "post_content": content,
+            "post": post,
+            "error": error,
+            "title_max_length": TITLE_MAX_LENGTH,
+        },
+        status_code=status.HTTP_400_BAD_REQUEST if error else status.HTTP_200_OK,
+    )
+
+
+def clean_text(text: str) -> str:
+    # Postgres text can't hold null characters, so they would crash the query.
+    return text.replace("\x00", "").strip()
+
+
+def post_error(title: str, content: str) -> str | None:
+    """Return what is wrong with the post, or None if it is fine."""
+    if not title or not content:
+        return "A post needs a title and some content."
+    if len(title) > TITLE_MAX_LENGTH:
+        return f"Titles can be at most {TITLE_MAX_LENGTH} characters."
+    return None
+
+
+# Must stay above /blog/{blog_id}, which would otherwise try to read "new" as an id.
+@app.get("/blog/new", include_in_schema=False)
+def new_post_page(request: Request, db: Session = Depends(get_db)):
+    if current_user(request, db) is None:
+        return redirect_to("/login")
+    return post_form(request)
+
+
+@app.post("/blog/new", include_in_schema=False)
+def new_post(request: Request, title: str = Form(""), content: str = Form(""), db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+
+    title, content = clean_text(title), clean_text(content)
+    error = post_error(title, content)
+    if error:
+        return post_form(request, title, content, error=error)
+
+    post = Post(author_id=viewer.id, title=title, content=content, visibility="public")
+    db.add(post)
+    db.commit()
+    return redirect_to(f"/blog/{post.id}")
+
+
+@app.get("/blog/{blog_id}/edit", include_in_schema=False)
+def edit_post_page(request: Request, blog_id: int, db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    post = get_own_post(blog_id, viewer, db)
+    return post_form(request, post.title, post.content, post=post)
+
+
+@app.post("/blog/{blog_id}/edit", include_in_schema=False)
+def edit_post(
+    request: Request,
+    blog_id: int,
+    title: str = Form(""),
+    content: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    post = get_own_post(blog_id, viewer, db)
+
+    title, content = clean_text(title), clean_text(content)
+    error = post_error(title, content)
+    if error:
+        return post_form(request, title, content, post=post, error=error)
+
+    post.title = title
+    post.content = content
+    db.commit()
+    return redirect_to(f"/blog/{blog_id}")
+
+
+@app.post("/blog/{blog_id}/delete", include_in_schema=False)
+def delete_post(request: Request, blog_id: int, db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    post = get_own_post(blog_id, viewer, db)
+
+    # Likes reference the post, so Postgres refuses the delete while any remain.
+    db.query(Like).filter(Like.post_id == post.id).delete()
+    db.delete(post)
+    db.commit()
+    return redirect_to(f"/profile/{viewer.username}")
+
 
 @app.get("/blog/{blog_id}", include_in_schema=False, name="blog_detail")
 def blog_detail(request: Request, blog_id: int, db: Session = Depends(get_db)):
@@ -138,7 +301,10 @@ def blog_detail(request: Request, blog_id: int, db: Session = Depends(get_db)):
     )
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
-    return templates.TemplateResponse(request, "blog_detail.html", {"blog": post})
+    return templates.TemplateResponse(
+        request, "blog_detail.html",
+        {"title": post.title, "blog": post, "viewer": current_user(request, db)},
+    )
 
 
 '''
@@ -293,7 +459,7 @@ def login(
     db: Session = Depends(get_db),
 ):
     user = db.query(User).filter(User.username == username).first()
-    if not user or not verify_password(password, user.hashed_password):
+    if not user or not verify_password(password, user.hashed_password): # type: ignore
         return templates.TemplateResponse(
             request, "login.html",
             {"error": "Invalid username or password"},
@@ -331,7 +497,7 @@ def toggle_follow(request: Request, username: str, db: Session = Depends(get_db)
     target = db.query(User).filter(User.username == username).first()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    if target.id == viewer.id:
+    if target.id == viewer.id: # type: ignore
         return RedirectResponse(url=f"/profile/{username}", status_code=status.HTTP_303_SEE_OTHER)
     
     existing = db.get(Follow, (viewer.id, target.id))
@@ -344,12 +510,12 @@ def toggle_follow(request: Request, username: str, db: Session = Depends(get_db)
     return RedirectResponse(url=f"/profile/{username}", status_code=status.HTTP_303_SEE_OTHER)
 
 '''
-Find users: search
+Search people and posts
 '''
 @app.get("/search", include_in_schema=False)
 def search(request: Request, q: str = "", db: Session = Depends(get_db)):
-    q = q.strip()
-    users = []
+    q = clean_text(q)
+    users, posts = [], []
     if q:
         users = (
             db.query(User)
@@ -358,4 +524,19 @@ def search(request: Request, q: str = "", db: Session = Depends(get_db)):
             .limit(20)
             .all()
         )
-    return templates.TemplateResponse(request, "search.html", {"q": q, "users": users})
+        posts = (
+            db.query(Post)
+            .options(joinedload(Post.author))
+            .filter(
+                Post.published == True,
+                Post.visibility == "public",
+                or_(Post.title.icontains(q, autoescape=True), Post.content.icontains(q, autoescape=True)),
+            )
+            .order_by(Post.date_posted.desc(), Post.id.desc())
+            .limit(20)
+            .all()
+        )
+    return templates.TemplateResponse(
+        request, "search.html",
+        {"title": "Search", "q": q, "users": users, "posts": posts},
+    )

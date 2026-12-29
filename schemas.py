@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 class BlogBase(BaseModel):
     title: str = Field(min_length=1, max_length=100)
@@ -7,7 +7,11 @@ class BlogBase(BaseModel):
 
 
 class BlogCreate(BlogBase):
-    pass
+    @field_validator("title", "content", mode="before")
+    @classmethod
+    def remove_null_characters(cls, value):
+        # Postgres text can't hold them. Runs before the length checks.
+        return value.replace("\x00", "") if isinstance(value, str) else value
 
 class BlogResponse(BlogBase):
     model_config = ConfigDict(from_attributes=True)

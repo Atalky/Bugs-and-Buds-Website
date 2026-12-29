@@ -1,0 +1,11 @@
+{# Expects `posts`. Used by the explore and search pages. #}
+{% for post in posts %}
+<article class="py-4 border-bottom">
+  <p class="small text-body-secondary mb-1">
+    <a class="link-body-emphasis text-decoration-none fw-medium" href="/profile/{{ post.author.username }}">{{ post.author.username }}</a>
+    · {{ post.date_posted.strftime("%d %b %Y") }}
+  </p>
+  <h2 class="h5 mb-2"><a class="link-body-emphasis text-decoration-none text-break" href="{{ url_for('blog_detail', blog_id=post.id) }}">{{ post.title }}</a></h2>
+  <p class="text-body-secondary text-break mb-0">{{ post.content | truncate(240) }}</p>
+</article>
+{% endfor %}

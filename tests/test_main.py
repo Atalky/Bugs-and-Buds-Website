@@ -1,8 +1,11 @@
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.database import SessionLocal
 from app.main import app
+from app.models import Follow, Like, Post, User
 
 client = TestClient(app)
 
@@ -261,3 +264,363 @@ def test_create_post_uses_logged_in_username():
     page = user_client.get("/blog").text
     assert title in page
     assert username in page
+
+
+def _write_post(user_client, content="Test content"):
+    """Publishes a post through the form; returns (url, title)."""
+    title = f"Post {uuid.uuid4().hex}"
+    response = user_client.post(
+        "/blog/new", data={"title": title, "content": content}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    return response.headers["location"], title
+
+
+def test_write_page_requires_login():
+    logged_out = TestClient(app)
+    for response in (
+        logged_out.get("/blog/new", follow_redirects=False),
+        logged_out.post("/blog/new", data={"title": "a", "content": "b"}, follow_redirects=False),
+    ):
+        assert response.status_code == 303
+        assert response.headers["location"] == "/login"
+
+
+def test_write_post_shows_on_its_page():
+    user_client, _ = _new_user()
+    assert user_client.get("/blog/new").status_code == 200
+    url, title = _write_post(user_client, "first line\nsecond line")
+    page = user_client.get(url).text
+    assert title in page
+    assert "first line\nsecond line" in page
+
+
+def test_invalid_post_keeps_what_was_typed():
+    user_client, _ = _new_user()
+    blank = user_client.post("/blog/new", data={"title": "   ", "content": "my draft"})
+    assert blank.status_code == 400
+    assert "my draft" in blank.text
+    too_long = user_client.post("/blog/new", data={"title": "x" * 101, "content": "my draft"})
+    assert too_long.status_code == 400
+    assert "at most 100" in too_long.text
+
+
+def test_post_content_is_escaped():
+    user_client, _ = _new_user()
+    url, _ = _write_post(user_client, "<script>alert(1)</script>")
+    for path in (url, f"{url}/edit"):
+        assert "<script>alert(1)</script>" not in user_client.get(path).text
+
+
+def test_author_can_edit_post():
+    user_client, _ = _new_user()
+    url, title = _write_post(user_client)
+    assert title in user_client.get(f"{url}/edit").text
+
+    response = user_client.post(f"{url}/edit", data={"title": title, "content": "Rewritten"})
+    assert response.status_code == 200
+    assert "Rewritten" in response.text
+
+
+def test_author_can_delete_post():
+    user_client, _ = _new_user()
+    url, title = _write_post(user_client)
+    response = user_client.post(f"{url}/delete")
+    assert response.status_code == 200
+    assert title not in response.text
+    assert user_client.get(url).status_code == 404
+
+
+def test_delete_post_that_has_likes():
+    user_client, username = _new_user()
+    url, _ = _write_post(user_client)
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.username == username).one()
+        db.add(Like(user_id=user.id, post_id=int(url.rsplit("/", 1)[1])))
+        db.commit()
+    user_client.post(f"{url}/delete")
+    assert user_client.get(url).status_code == 404
+
+
+def test_others_cannot_edit_or_delete_post():
+    author, _ = _new_user()
+    url, title = _write_post(author)
+    other, _ = _new_user()
+
+    assert f"{url}/delete" in author.get(url).text
+    assert f"{url}/delete" not in other.get(url).text
+    assert other.get(f"{url}/edit").status_code == 403
+    assert other.post(f"{url}/edit", data={"title": "hacked", "content": "x"}).status_code == 403
+    assert other.post(f"{url}/delete").status_code == 403
+
+    logged_out = TestClient(app)
+    for action in ("edit", "delete"):
+        response = logged_out.post(f"{url}/{action}", follow_redirects=False)
+        assert response.headers["location"] == "/login"
+    assert title in author.get(url).text
+
+
+def test_old_devlog_url_redirects_to_explore():
+    response = client.get("/blog", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/explore"
+
+
+def test_following_tab_only_shows_followed_people():
+    followed, followed_name = _new_user()
+    stranger, _ = _new_user()
+    _, followed_title = _write_post(followed)
+    _, stranger_title = _write_post(stranger)
+    reader, _ = _new_user()
+    reader.post(f"/profile/{followed_name}/follow")
+
+    latest = reader.get("/explore").text
+    assert followed_title in latest and stranger_title in latest
+    following = reader.get("/explore?tab=following").text
+    assert followed_title in following
+    assert stranger_title not in following
+
+
+def test_following_tab_requires_login():
+    response = TestClient(app).get("/explore?tab=following", follow_redirects=False)
+    assert response.headers["location"] == "/login"
+
+
+def test_explore_splits_posts_into_pages():
+    author, author_name = _new_user()
+    titles = [_write_post(author)[1] for _ in range(21)]
+    reader, _ = _new_user()
+    reader.post(f"/profile/{author_name}/follow")
+
+    first = reader.get("/explore?tab=following").text
+    second = reader.get("/explore?tab=following&page=2").text
+    assert titles[-1] in first and titles[0] not in first
+    assert titles[0] in second and titles[-1] not in second
+
+
+def test_search_finds_posts():
+    user_client, _ = _new_user()
+    word = uuid.uuid4().hex
+    _, title = _write_post(user_client, f"something about {word}")
+    assert title in client.get(f"/search?q={word}").text
+
+
+def _post_id(url):
+    return int(url.rsplit("/", 1)[1])
+
+
+def _update_post(url, **fields):
+    """Sets columns the site has no form for yet, such as visibility."""
+    with SessionLocal() as db:
+        db.query(Post).filter(Post.id == _post_id(url)).update(fields)
+        db.commit()
+
+
+@pytest.mark.parametrize("data", [
+    {"title": "A title", "content": ""},
+    {"title": "A title", "content": "  \n "},
+    {"title": "", "content": "Some content"},
+    {},
+])
+def test_post_needs_title_and_content(data):
+    user_client, _ = _new_user()
+    response = user_client.post("/blog/new", data=data)
+    assert response.status_code == 400
+    assert "needs a title and some content" in response.text
+
+
+def test_title_of_exactly_100_characters_is_allowed():
+    user_client, _ = _new_user()
+    title = uuid.uuid4().hex.ljust(100, "x")
+    response = user_client.post("/blog/new", data={"title": title, "content": "x"})
+    assert response.status_code == 200
+    assert title in response.text
+
+
+def test_post_title_is_escaped():
+    user_client, username = _new_user()
+    word = uuid.uuid4().hex
+    title = f'"><script>{word}</script>'
+    response = user_client.post("/blog/new", data={"title": title, "content": "x"}, follow_redirects=False)
+    url = response.headers["location"]
+    for path in (url, f"{url}/edit", "/explore", f"/search?q={word}", f"/profile/{username}"):
+        page = user_client.get(path).text
+        assert word in page
+        assert f"<script>{word}" not in page
+
+
+def test_edit_can_change_title():
+    user_client, _ = _new_user()
+    url, old_title = _write_post(user_client)
+    new_title = f"Renamed {uuid.uuid4().hex}"
+    page = user_client.post(f"{url}/edit", data={"title": new_title, "content": "x"}).text
+    assert new_title in page
+    assert old_title not in page
+
+
+def test_invalid_edit_keeps_draft_and_leaves_post_unchanged():
+    user_client, _ = _new_user()
+    url, title = _write_post(user_client, "original content")
+    response = user_client.post(f"{url}/edit", data={"title": "", "content": "my new draft"})
+    assert response.status_code == 400
+    assert "my new draft" in response.text
+    assert f'action="{url}/edit"' in response.text
+
+    page = user_client.get(url).text
+    assert title in page
+    assert "original content" in page
+
+
+def test_edit_and_delete_missing_post_return_404():
+    user_client, _ = _new_user()
+    url, _ = _write_post(user_client)
+    user_client.post(f"{url}/delete")
+    assert user_client.get(f"{url}/edit").status_code == 404
+    assert user_client.post(f"{url}/edit", data={"title": "a", "content": "b"}).status_code == 404
+    assert user_client.post(f"{url}/delete").status_code == 404
+
+
+def test_deleting_one_post_keeps_the_others():
+    user_client, username = _new_user()
+    deleted_url, _ = _write_post(user_client)
+    kept_url, _ = _write_post(user_client)
+    with SessionLocal() as db:
+        user_id = db.query(User).filter(User.username == username).one().id
+        db.add(Like(user_id=user_id, post_id=_post_id(kept_url)))
+        db.commit()
+
+    user_client.post(f"{deleted_url}/delete")
+
+    assert user_client.get(kept_url).status_code == 200
+    with SessionLocal() as db:
+        assert db.get(Like, (user_id, _post_id(kept_url))) is not None
+
+
+@pytest.mark.parametrize("hidden", [
+    {"published": False},
+    {"visibility": "followers"},
+    {"visibility": "close_friends"},
+])
+def test_hidden_posts_do_not_leak(hidden):
+    author, author_name = _new_user()
+    url, title = _write_post(author)
+    _update_post(url, **hidden)
+    reader, _ = _new_user()
+    reader.post(f"/profile/{author_name}/follow")
+
+    assert reader.get(url).status_code == 404
+    for path in ("/explore", "/explore?tab=following", f"/profile/{author_name}"):
+        assert title not in reader.get(path).text
+    # The search box repeats the query, so look for the link instead of the title.
+    assert f'{url}"' not in reader.get("/search", params={"q": title}).text
+
+
+def test_following_tab_ignores_pending_follows():
+    author, author_name = _new_user()
+    _, title = _write_post(author)
+    reader, reader_name = _new_user()
+    with SessionLocal() as db:
+        ids = {name: db.query(User).filter(User.username == name).one().id for name in (author_name, reader_name)}
+        db.add(Follow(follower_id=ids[reader_name], followed_id=ids[author_name], status="pending"))
+        db.commit()
+    assert title not in reader.get("/explore?tab=following").text
+
+
+def test_unfollowing_removes_posts_from_following_tab():
+    author, author_name = _new_user()
+    _, title = _write_post(author)
+    reader, _ = _new_user()
+    reader.post(f"/profile/{author_name}/follow")
+    assert title in reader.get("/explore?tab=following").text
+    reader.post(f"/profile/{author_name}/follow")
+    assert title not in reader.get("/explore?tab=following").text
+
+
+def test_empty_following_tab_shows_hint():
+    user_client, _ = _new_user()
+    assert "Nothing here yet" in user_client.get("/explore?tab=following").text
+
+
+def test_explore_works_logged_out_and_shows_newest_first():
+    author, _ = _new_user()
+    _, older = _write_post(author)
+    _, newer = _write_post(author)
+    page = TestClient(app).get("/explore").text
+    assert page.index(newer) < page.index(older)
+
+
+def test_explore_page_links():
+    author, author_name = _new_user()
+    for _ in range(20):
+        _write_post(author)
+    reader, _ = _new_user()
+    reader.post(f"/profile/{author_name}/follow")
+
+    # Exactly one full page, so there is nothing older to link to.
+    assert ">Older<" not in reader.get("/explore?tab=following").text
+
+    _write_post(author)
+    first = reader.get("/explore?tab=following").text
+    assert "tab=following&amp;page=2" in first and ">Newer<" not in first
+    second = reader.get("/explore?tab=following&page=2").text
+    assert "tab=following&amp;page=1" in second and ">Older<" not in second
+    assert "No more posts" in reader.get("/explore?tab=following&page=3").text
+
+
+@pytest.mark.parametrize("query", ["page=0", "page=-1", "page=abc", "page=10001", "tab=nonsense"])
+def test_explore_rejects_bad_parameters(query):
+    assert client.get(f"/explore?{query}").status_code == 422
+
+
+def test_search_matches_post_title_in_any_case():
+    user_client, _ = _new_user()
+    url, title = _write_post(user_client)
+    assert f'{url}"' in client.get("/search", params={"q": title.upper()}).text
+
+
+def test_search_treats_wildcards_as_plain_text():
+    user_client, _ = _new_user()
+    word = uuid.uuid4().hex
+    plain_url, _ = _write_post(user_client, f"{word} 100 done")
+    percent_url, _ = _write_post(user_client, f"{word} 100% done")
+    page = client.get("/search", params={"q": f"{word} 100%"}).text
+    assert f'{percent_url}"' in page
+    assert f'{plain_url}"' not in page
+
+
+def test_search_with_no_matching_posts():
+    assert "No posts match" in client.get(f"/search?q={uuid.uuid4().hex}").text
+
+
+def test_long_post_is_shortened_in_lists_but_not_on_its_page():
+    user_client, _ = _new_user()
+    word = uuid.uuid4().hex
+    url, _ = _write_post(user_client, f"{word} " + "filler " * 60 + "THE-END")
+    assert "THE-END" not in client.get(f"/search?q={word}").text
+    assert "THE-END" in client.get(url).text
+
+
+# raise_server_exceptions=False returns a crash as a 500 instead of raising it here.
+def test_huge_post_id_does_not_crash():
+    user_client, _ = _new_user()
+    browser = TestClient(app, raise_server_exceptions=False, cookies=user_client.cookies)
+    huge = 2**31  # one more than a Postgres integer can hold
+    assert browser.get(f"/blog/{huge}").status_code < 500
+    assert browser.get(f"/blog/{huge}/edit").status_code < 500
+    assert browser.post(f"/blog/{huge}/delete").status_code < 500
+
+
+def test_null_characters_are_removed():
+    user_client, _ = _new_user()
+    assert user_client.get("/search?q=%00").status_code == 200
+
+    url, _ = _write_post(user_client, "b\x00c")
+    assert "bc" in user_client.get(url).text
+    edited = user_client.post(f"{url}/edit", data={"title": "a\x00b", "content": "d\x00e"})
+    assert edited.status_code == 200
+    assert "de" in edited.text
+
+    created = user_client.post("/api/blog", json={"title": "a\x00b", "content": "b\x00c"})
+    assert created.status_code == 201
+    assert created.json()["title"] == "ab"
+    assert user_client.post("/api/blog", json={"title": "\x00", "content": "x"}).status_code == 422

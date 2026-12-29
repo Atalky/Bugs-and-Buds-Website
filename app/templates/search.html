@@ -4,13 +4,15 @@
   <div class="row"><div class="col-12 col-md-8 col-lg-6 mx-auto">
 
     <form method="get" action="/search" class="d-flex gap-2 mb-4">
-      <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search accounts" autofocus>
+      <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search people and posts" aria-label="Search people and posts" autofocus>
       <button class="btn btn-primary" type="submit">Search</button>
     </form>
 
     {% if not q %}
-      <p class="text-muted">Type a username to find people.</p>
-    {% elif users %}
+      <p class="text-muted">Type a username, or a word from a post.</p>
+    {% else %}
+      <h2 class="h6 fw-semibold">People</h2>
+      {% if users %}
       <ul class="list-group">
         {% for u in users %}
           <li class="list-group-item">
@@ -19,8 +21,16 @@
           </li>
         {% endfor %}
       </ul>
-    {% else %}
+      {% else %}
       <p class="text-muted">No accounts match "{{ q }}".</p>
+      {% endif %}
+
+      <h2 class="h6 fw-semibold mt-4">Posts</h2>
+      {% if posts %}
+        {% include "_post_list.html" %}
+      {% else %}
+      <p class="text-muted">No posts match "{{ q }}".</p>
+      {% endif %}
     {% endif %}
 
   </div></div>

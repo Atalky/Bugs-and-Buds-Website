@@ -5,9 +5,10 @@ A devlog web app where developers can build in public. Live at [atal-devlog.onre
 ## Features
 
 - Registration and login, with Argon2 password hashing and session-based auth
-- User profiles, following and account search
-- Devlog posts and a JSON API
-- Posts are still held in memory. Moving them into PostgreSQL is in progress.
+- Write, edit and delete your own devlog posts
+- Explore page with the latest posts and posts from people you follow
+- User profiles, following, and search across people and posts
+- JSON API for posts
 
 ## Tech
 

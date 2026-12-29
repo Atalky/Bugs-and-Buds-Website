@@ -1,0 +1,46 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="container-lg my-5">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+
+      <h1 class="h2 fw-semibold mb-1">Explore</h1>
+      <p class="text-body-secondary mb-4">See what people are building.</p>
+
+      <form method="get" action="/search" class="d-flex gap-2 mb-4" role="search">
+        <input class="form-control" type="search" name="q" placeholder="Search people and posts" aria-label="Search people and posts">
+        <button class="btn btn-outline-secondary text-body" type="submit">Search</button>
+      </form>
+
+      <ul class="nav nav-underline border-bottom">
+        <li class="nav-item">
+          <a class="nav-link{% if tab == 'latest' %} active{% endif %}" href="/explore"{% if tab == 'latest' %} aria-current="page"{% endif %}>Latest</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link{% if tab == 'following' %} active{% endif %}" href="/explore?tab=following"{% if tab == 'following' %} aria-current="page"{% endif %}>Following</a>
+        </li>
+      </ul>
+
+      {% if posts %}
+        {% include "_post_list.html" %}
+      {% elif page > 1 %}
+        <p class="text-body-secondary text-center py-5 mb-0">No more posts.</p>
+      {% elif tab == "following" %}
+        <p class="text-body-secondary text-center py-5 mb-0">Nothing here yet. Posts from people you follow show up here. <a href="/explore">Find someone to follow</a></p>
+      {% else %}
+        <p class="text-body-secondary text-center py-5 mb-0">No posts yet. <a href="/blog/new">Write the first one</a></p>
+      {% endif %}
+
+      {% if page > 1 or has_next %}
+      <nav class="d-flex justify-content-between pt-4" aria-label="Pages">
+        {% if page > 1 %}<a href="/explore?tab={{ tab }}&amp;page={{ page - 1 }}">Newer</a>{% endif %}
+        {% if has_next %}<a class="ms-auto" href="/explore?tab={{ tab }}&amp;page={{ page + 1 }}">Older</a>{% endif %}
+      </nav>
+      {% endif %}
+
+    </div>
+  </div>
+</div>
+
+{% endblock %}

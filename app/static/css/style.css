@@ -3,12 +3,17 @@
   is handled by Bootstrap 5 utility classes directly in the templates, plus the
   data-bs-theme toggle in layout.html.
 
-  Nothing below is wired up to a page yet — add rules here as you need something
-  Bootstrap doesn't already give you a class for.
+  Add rules here as you need something Bootstrap doesn't already give you a class for.
 */
 
 .navbar-nav .nav-link.active {
   text-decoration: underline;
   text-underline-offset: 6px;
   text-decoration-thickness: 2px;
+}
+
+/* Keeps the line breaks people type into a post. */
+.post-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

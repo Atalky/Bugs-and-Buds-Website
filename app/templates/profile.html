@@ -26,13 +26,18 @@
           <p class="text-center text-muted mb-4"><em>No bio yet.</em></p>
         {% endif %}
 
-        <h2 class="h5 mb-3">Devlog posts</h2>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 mb-0">Devlog posts</h2>
+          {% if viewer and viewer.id == profile_user.id %}
+            <a class="btn btn-primary btn-sm" href="/blog/new">Write a post</a>
+          {% endif %}
+        </div>
 
         {% if posts %}
           <ul class="list-group">
             {% for post in posts %}
               <li class="list-group-item">
-                <a href="{{ url_for('blog_detail', blog_id=post.id) }}">{{ post.title }}</a>
+                <a class="text-break" href="{{ url_for('blog_detail', blog_id=post.id) }}">{{ post.title }}</a>
                 <div class="text-muted small">{{ post.date_posted.strftime("%d %b %Y") }}</div>
               </li>
             {% endfor %}
