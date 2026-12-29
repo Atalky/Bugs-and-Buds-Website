@@ -1,3 +1,5 @@
+import re
+import secrets
 from typing import Literal
 
 from fastapi import FastAPI, Request, status, HTTPException, Depends, Form, Query
@@ -12,7 +14,7 @@ from datetime import date
 from schemas import BlogCreate, BlogResponse
 
 from .database import Base, engine, get_db
-from .models import Follow, Like, Post, User
+from .models import Follow, Like, Post, Project, User
 from .auth import hash_password, verify_password
 
 from sqlalchemy import or_, select
@@ -56,13 +58,6 @@ def home(request: Request, db: Session = Depends(get_db)):
     )
 
 '''
-Tech Projects
-'''
-@app.get("/projects", include_in_schema=False)
-def tech_projects(request: Request):
-    return templates.TemplateResponse(request, "techproject.html", {})
-
-'''
 GET /login - renders the login form.
 '''
 @app.get("/login", include_in_schema=False)
@@ -92,51 +87,85 @@ def my_profile(request: Request, db: Session = Depends(get_db)):
     return RedirectResponse(url=f"/profile/{user.username}", status_code=status.HTTP_303_SEE_OTHER)
 
 
-@app.get("/profile/{username}", include_in_schema=False)
-def profile_page(request: Request, username: str, db: Session = Depends(get_db)):
+def profile_context(request: Request, username: str, db: Session) -> dict:
+    """Data for the top of a profile, shared by its posts and projects tabs. Raises 404 for unknown users."""
     user = db.query(User).filter(User.username == username).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     viewer = current_user(request, db)
-    is_following = viewer is not None and db.get(Follow, (viewer.id, user.id)) is not None
-    follower_count = db.query(Follow).filter(Follow.followed_id == user.id, Follow.status == "accepted").count()
-    following_count = db.query(Follow).filter(Follow.follower_id == user.id, Follow.status == "accepted").count()
+    return {
+        "title": user.username,
+        "profile_user": user,
+        "viewer": viewer,
+        "is_following": viewer is not None and db.get(Follow, (viewer.id, user.id)) is not None,
+        "follower_count": db.query(Follow).filter(Follow.followed_id == user.id, Follow.status == "accepted").count(),
+        "following_count": db.query(Follow).filter(Follow.follower_id == user.id, Follow.status == "accepted").count(),
+    }
 
+
+@app.get("/profile/{username}", include_in_schema=False)
+def profile_page(request: Request, username: str, db: Session = Depends(get_db)):
+    context = profile_context(request, username, db)
     user_posts = (
         db.query(Post)
-        .filter(Post.author_id == user.id, Post.published == True, Post.visibility == "public")
+        .filter(Post.author_id == context["profile_user"].id, Post.published == True, Post.visibility == "public")
         .order_by(Post.date_posted.desc())
         .all()
     )
-    return templates.TemplateResponse(
-        request, "profile.html",
-        {
-            "profile_user": user,
-            "posts": user_posts,
-            "viewer": viewer,
-            "is_following": is_following,
-            "follower_count": follower_count,
-            "following_count": following_count,
-        },
+    return templates.TemplateResponse(request, "profile.html", {**context, "tab": "posts", "posts": user_posts})
+
+
+@app.get("/profile/{username}/projects", include_in_schema=False)
+def profile_projects(request: Request, username: str, db: Session = Depends(get_db)):
+    context = profile_context(request, username, db)
+    projects = (
+        db.query(Project)
+        .filter(Project.owner_id == context["profile_user"].id)
+        .order_by(Project.created_at.desc(), Project.id.desc())
+        .all()
     )
+    return templates.TemplateResponse(
+        request, "profile_projects.html", {**context, "tab": "projects", "projects": projects}
+    )
+
 '''devlog pages'''
 
 POSTS_PER_PAGE = 20
+PEOPLE_PER_PAGE = 20
 TITLE_MAX_LENGTH = 100  # matches BlogBase in schemas.py
 
 
 @app.get("/explore", include_in_schema=False)
 def explore(
     request: Request,
-    tab: Literal["latest", "following"] = "latest",
+    tab: Literal["latest", "following", "people"] = "latest",
     page: int = Query(1, ge=1, le=10000),
     db: Session = Depends(get_db),
 ):
-    """Post feed: "latest" shows everyone, "following" only people the viewer follows."""
+    """Posts from everyone ("latest"), posts from followed people ("following"), or all accounts ("people")."""
     viewer = current_user(request, db)
     if tab == "following" and viewer is None:
         return redirect_to("/login")
+
+    if tab == "people":
+        people = (
+            db.query(User)
+            .order_by(User.username)
+            .offset((page - 1) * PEOPLE_PER_PAGE)
+            .limit(PEOPLE_PER_PAGE + 1)
+            .all()
+        )
+        return templates.TemplateResponse(
+            request, "explore.html",
+            {
+                "title": "Explore",
+                "people": people[:PEOPLE_PER_PAGE],
+                "has_next": len(people) > PEOPLE_PER_PAGE,
+                "page": page,
+                "tab": tab,
+            },
+        )
 
     query = (
         db.query(Post)
@@ -305,6 +334,135 @@ def blog_detail(request: Request, blog_id: int, db: Session = Depends(get_db)):
         request, "blog_detail.html",
         {"title": post.title, "blog": post, "viewer": current_user(request, db)},
     )
+
+
+'''
+Tech projects: shown on /profile/{username}/projects, changed only by their owner
+'''
+PROJECT_NAME_MAX_LENGTH = 100
+
+
+@app.get("/projects", include_in_schema=False)
+def old_projects_page():
+    """Keeps old links to the shared projects page working."""
+    return redirect_to("/explore")
+
+
+def get_own_project(project_id: int, viewer: User, db: Session) -> Project:
+    """Return the project if viewer owns it, otherwise raise 404 or 403."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    if project.owner_id != viewer.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only change your own projects")
+    return project
+
+
+def project_form(
+    request: Request,
+    viewer: User,
+    name: str = "",
+    description: str = "",
+    project: Project | None = None,
+    error: str | None = None,
+):
+    """Render the add/edit form. project is None when adding a new one."""
+    return templates.TemplateResponse(
+        request, "project_form.html",
+        {
+            "title": "Edit project" if project else "Add a project",
+            "viewer": viewer,
+            "project_name": name,
+            "project_description": description,
+            "project": project,
+            "error": error,
+            "name_max_length": PROJECT_NAME_MAX_LENGTH,
+        },
+        status_code=status.HTTP_400_BAD_REQUEST if error else status.HTTP_200_OK,
+    )
+
+
+def project_error(name: str) -> str | None:
+    """Return what is wrong with the project, or None if it is fine."""
+    if not name:
+        return "A project needs a name."
+    if len(name) > PROJECT_NAME_MAX_LENGTH:
+        return f"Names can be at most {PROJECT_NAME_MAX_LENGTH} characters."
+    return None
+
+
+def make_slug(name: str) -> str:
+    # Slugs are unique across all users, so the random ending lets two people use the same name.
+    words = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "project"
+    return f"{words}-{secrets.token_hex(4)}"
+
+
+@app.get("/projects/new", include_in_schema=False)
+def new_project_page(request: Request, db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    return project_form(request, viewer)
+
+
+@app.post("/projects/new", include_in_schema=False)
+def new_project(request: Request, name: str = Form(""), description: str = Form(""), db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+
+    name, description = clean_text(name), clean_text(description)
+    error = project_error(name)
+    if error:
+        return project_form(request, viewer, name, description, error=error)
+
+    db.add(Project(owner_id=viewer.id, name=name, description=description, slug=make_slug(name)))
+    db.commit()
+    return redirect_to(f"/profile/{viewer.username}/projects")
+
+
+@app.get("/projects/{project_id}/edit", include_in_schema=False)
+def edit_project_page(request: Request, project_id: int, db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    project = get_own_project(project_id, viewer, db)
+    return project_form(request, viewer, project.name, project.description or "", project=project)
+
+
+@app.post("/projects/{project_id}/edit", include_in_schema=False)
+def edit_project(
+    request: Request,
+    project_id: int,
+    name: str = Form(""),
+    description: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    project = get_own_project(project_id, viewer, db)
+
+    name, description = clean_text(name), clean_text(description)
+    error = project_error(name)
+    if error:
+        return project_form(request, viewer, name, description, project=project, error=error)
+
+    project.name = name
+    project.description = description
+    db.commit()
+    return redirect_to(f"/profile/{viewer.username}/projects")
+
+
+@app.post("/projects/{project_id}/delete", include_in_schema=False)
+def delete_project(request: Request, project_id: int, db: Session = Depends(get_db)):
+    viewer = current_user(request, db)
+    if viewer is None:
+        return redirect_to("/login")
+    # Posts linked to the project are kept: SQLAlchemy clears their project_id first.
+    db.delete(get_own_project(project_id, viewer, db))
+    db.commit()
+    return redirect_to(f"/profile/{viewer.username}/projects")
 
 
 '''

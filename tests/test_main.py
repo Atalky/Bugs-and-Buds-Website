@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import Follow, Like, Post, User
+from app.models import Follow, Like, Post, Project, User
 
 client = TestClient(app)
 
@@ -13,9 +13,10 @@ def test_home_pade_loads():
     response = client.get("/")
     assert response.status_code == 200
 
-def test_projects_page_loads():
-    response = client.get("/projects")
-    assert response.status_code == 200
+def test_old_projects_url_redirects_to_explore():
+    response = client.get("/projects", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/explore"
 
 
 def test_blog_api_returns_json_list():
@@ -624,3 +625,129 @@ def test_null_characters_are_removed():
     assert created.status_code == 201
     assert created.json()["title"] == "ab"
     assert user_client.post("/api/blog", json={"title": "\x00", "content": "x"}).status_code == 422
+
+
+# Tech projects
+def _add_project(user_client, username, description="Test description"):
+    """Adds a project through the form; returns (url, name)."""
+    name = f"Project {uuid.uuid4().hex}"
+    response = user_client.post(
+        "/projects/new", data={"name": name, "description": description}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/profile/{username}/projects"
+    with SessionLocal() as db:
+        return f"/projects/{db.query(Project).filter(Project.name == name).one().id}", name
+
+
+def test_navbar_has_no_projects_link():
+    user_client, _ = _new_user()
+    assert "Tech Projects" not in user_client.get("/").text
+
+
+def test_projects_show_only_on_their_owners_profile():
+    owner, owner_name = _new_user()
+    _, name = _add_project(owner, owner_name)
+    _, other_name = _new_user()
+
+    visitor = TestClient(app)
+    assert f'href="/profile/{owner_name}/projects"' in visitor.get(f"/profile/{owner_name}").text
+    assert name in visitor.get(f"/profile/{owner_name}/projects").text
+    other_page = visitor.get(f"/profile/{other_name}/projects").text
+    assert name not in other_page
+    assert "No tech projects yet" in other_page
+
+
+def test_projects_of_unknown_user_return_404():
+    assert client.get(f"/profile/{_unique_username()}/projects").status_code == 404
+
+
+def test_owner_can_edit_and_delete_project():
+    owner, owner_name = _new_user()
+    url, name = _add_project(owner, owner_name)
+    assert name in owner.get(f"{url}/edit").text
+
+    page = owner.post(f"{url}/edit", data={"name": "Renamed", "description": "New text"}).text
+    assert "Renamed" in page and "New text" in page and name not in page
+    assert "Renamed" not in owner.post(f"{url}/delete").text
+    assert owner.get(f"{url}/edit").status_code == 404
+
+
+def test_only_the_owner_can_change_a_project():
+    owner, owner_name = _new_user()
+    url, name = _add_project(owner, owner_name)
+    projects_page = f"/profile/{owner_name}/projects"
+    other, _ = _new_user()
+    logged_out = TestClient(app)
+
+    assert f"{url}/delete" in owner.get(projects_page).text
+    for browser in (other, logged_out):
+        page = browser.get(projects_page).text
+        assert f"{url}/delete" not in page and f"{url}/edit" not in page
+        assert "/projects/new" not in page
+
+    assert other.get(f"{url}/edit").status_code == 403
+    assert other.post(f"{url}/edit", data={"name": "hacked"}).status_code == 403
+    assert other.post(f"{url}/delete").status_code == 403
+    for response in (
+        logged_out.get("/projects/new", follow_redirects=False),
+        logged_out.post("/projects/new", data={"name": "a"}, follow_redirects=False),
+        logged_out.get(f"{url}/edit", follow_redirects=False),
+        logged_out.post(f"{url}/edit", data={"name": "a"}, follow_redirects=False),
+        logged_out.post(f"{url}/delete", follow_redirects=False),
+    ):
+        assert response.headers["location"] == "/login"
+    assert name in owner.get(projects_page).text
+
+
+@pytest.mark.parametrize("name, message", [("  ", "needs a name"), ("x" * 101, "at most 100")])
+def test_invalid_project_keeps_what_was_typed(name, message):
+    owner, owner_name = _new_user()
+    url, old_name = _add_project(owner, owner_name)
+    for path in ("/projects/new", f"{url}/edit"):
+        response = owner.post(path, data={"name": name, "description": "my draft"})
+        assert response.status_code == 400
+        assert message in response.text and "my draft" in response.text
+    assert old_name in owner.get(f"/profile/{owner_name}/projects").text
+
+
+def test_two_people_can_use_the_same_project_name():
+    for _ in range(2):
+        user_client, _ = _new_user()
+        for name in ("Same name", "\u65e5\u672c\u8a9e"):
+            assert user_client.post("/projects/new", data={"name": name}).status_code == 200
+
+
+def test_project_description_links_are_safe():
+    owner, owner_name = _new_user()
+    _add_project(owner, owner_name, "https://example.com/repo <script>alert(1)</script> javascript:alert(1)")
+    page = owner.get(f"/profile/{owner_name}/projects").text
+    assert 'href="https://example.com/repo"' in page
+    assert "<script>alert(1)" not in page
+    assert 'href="javascript:' not in page
+
+
+def test_deleting_a_project_keeps_its_posts():
+    owner, owner_name = _new_user()
+    project_url, _ = _add_project(owner, owner_name)
+    post_url, _ = _write_post(owner)
+    _update_post(post_url, project_id=int(project_url.rsplit("/", 1)[1]))
+    assert owner.post(f"{project_url}/delete").status_code == 200
+    assert owner.get(post_url).status_code == 200
+
+
+def test_explore_people_lists_accounts_in_pages():
+    # Names starting with "!" sort first, so these accounts fill the first page.
+    names = sorted(f"!{i:02}_{uuid.uuid4().hex[:8]}" for i in range(21))
+    with SessionLocal() as db:
+        db.add_all([User(username=name, hashed_password="x", biography=f"Bio of {name}") for name in names])
+        db.commit()
+
+    visitor = TestClient(app)
+    pages = [visitor.get(f"/explore?tab=people&page={number}").text for number in (1, 2)]
+    for name in names:
+        assert sum(f'href="/profile/{name}"' in page for page in pages) == 1
+    assert f"Bio of {names[0]}" in "".join(pages)
+    assert ">Next<" in pages[0] and ">Previous<" not in pages[0]
+    assert ">Previous<" in pages[1]
+    assert "No more people" in visitor.get("/explore?tab=people&page=10000").text

@@ -49,9 +49,6 @@
               <a class="nav-link{% if request.url.path == '/' %} active{% endif %}" href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>Home</a>
           </li>
           <li class="nav-item">
-              <a class="nav-link{% if request.url.path == '/projects' %} active{% endif %}" href="/projects"{% if request.url.path == '/projects' %} aria-current="page"{% endif %}>Tech Projects</a>
-          </li>
-          <li class="nav-item">
               <a class="nav-link{% if request.url.path == '/explore' %} active{% endif %}" href="/explore"{% if request.url.path == '/explore' %} aria-current="page"{% endif %}>Explore</a>
           </li>
           {# AI chatbot link hidden until the feature is built.

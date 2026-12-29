@@ -1,0 +1,29 @@
+{# Top of a profile page. Expects the data from profile_context in main.py, plus `tab`. #}
+<h1 class="h3 mb-1 text-center">{{ profile_user.username }}</h1>
+
+<p class="text-center small text-muted mb-2">{{ follower_count }} followers · {{ following_count }} following</p>
+
+{% if viewer and viewer.id != profile_user.id %}
+  <form method="post" action="/profile/{{ profile_user.username }}/follow" class="text-center mb-3">
+    {% if is_following %}
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Following</button>
+    {% else %}
+      <button type="submit" class="btn btn-primary btn-sm">Follow</button>
+    {% endif %}
+  </form>
+{% endif %}
+
+{% if profile_user.biography %}
+  <p class="text-center text-muted mb-4">{{ profile_user.biography }}</p>
+{% else %}
+  <p class="text-center text-muted mb-4"><em>No bio yet.</em></p>
+{% endif %}
+
+<ul class="nav nav-underline border-bottom mb-4">
+  <li class="nav-item">
+    <a class="nav-link{% if tab == 'posts' %} active{% endif %}" href="/profile/{{ profile_user.username }}"{% if tab == 'posts' %} aria-current="page"{% endif %}>Posts</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link{% if tab == 'projects' %} active{% endif %}" href="/profile/{{ profile_user.username }}/projects"{% if tab == 'projects' %} aria-current="page"{% endif %}>Tech projects</a>
+  </li>
+</ul>

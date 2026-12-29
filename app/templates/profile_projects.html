@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<section id="profile">
+  <div class="container-lg my-5">
+    <div class="row justify-content-center">
+      <div class="col-12 col-md-8 col-lg-6">
+
+        {% include "_profile_header.html" %}
+
+        {# Only hides the buttons. The real ownership check is get_own_project in main.py. #}
+        {% set is_owner = viewer and viewer.id == profile_user.id %}
+
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 mb-0">Tech projects</h2>
+          {% if is_owner %}
+            <a class="btn btn-primary btn-sm" href="/projects/new">Add a project</a>
+          {% endif %}
+        </div>
+
+        {% for project in projects %}
+          <article class="py-3 border-bottom">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+              <h3 class="h6 fw-semibold text-break mb-0">{{ project.name }}</h3>
+              {% if is_owner %}
+              <div class="d-flex gap-2 flex-shrink-0">
+                <a class="btn btn-outline-secondary text-body btn-sm" href="/projects/{{ project.id }}/edit">Edit</a>
+                <form method="post" action="/projects/{{ project.id }}/delete" onsubmit="return confirm('Delete this project? This cannot be undone.')">
+                  <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                </form>
+              </div>
+              {% endif %}
+            </div>
+            {% if project.description %}
+              <div class="post-content text-body-secondary">{{ project.description | urlize(target="_blank") }}</div>
+            {% endif %}
+          </article>
+        {% else %}
+          <p class="text-muted">No tech projects yet.</p>
+        {% endfor %}
+
+      </div>
+    </div>
+  </div>
+</section>
+
+{% endblock %}
