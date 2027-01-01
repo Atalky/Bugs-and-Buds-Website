@@ -1,4 +1,6 @@
+import re
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -861,3 +863,46 @@ def test_home_leaves_out_other_peoples_projects(site_owner):
     assert other_project not in text
     assert copycat_project not in text
     assert 'href="/profile/ATALKY"' not in text
+
+
+def test_pictures_and_stylesheets_load():
+    """A mistyped file name wouldn't break a page, it would just leave a blank gap in the picture."""
+    page = client.get("/").text
+    stylesheets = re.findall(r'href="[^"]*(/static/css/[^"?]+)', page)
+    assert {"/static/css/style.css", "/static/css/scenes.css", "/static/css/home.css"} <= set(stylesheets)
+
+    for address in stylesheets:
+        response = client.get(address)
+        assert response.status_code == 200
+        for picture in re.findall(r'url\("\.\./img/([^"]+)"\)', response.text):
+            assert client.get(f"/static/img/{picture}").status_code == 200, picture
+
+
+def test_each_page_has_its_own_world():
+    author, username = _new_user()
+    post_url, _ = _write_post(author)
+    visitor = TestClient(app)
+    for address, world, scene in [
+        ("/", "home", "scene-sky"),
+        ("/explore", "earth", "scene-woods"),
+        ("/search?q=test", "earth", "scene-woods"),
+        (post_url, "earth", "scene-woods"),
+        (f"/profile/{username}", "moon", "scene-moonbase"),
+        (f"/profile/{username}/projects", "moon", "scene-moonbase"),
+        ("/login", "space", "scene-drift"),
+        ("/register", "space", "scene-drift"),
+        ("/no-such-page", "space", "scene-drift"),
+    ]:
+        page = visitor.get(address).text
+        assert f'world-{world}"' in page, address
+        assert scene in page, address
+
+    # Nothing moves while people write.
+    assert 'class="scene' not in author.get("/blog/new").text
+
+
+def test_pictures_hold_no_scripts():
+    """SVG files can contain code, so check that ours are only shapes."""
+    for picture in Path("app/static/img").glob("*.svg"):
+        text = picture.read_text(encoding="utf-8").lower()
+        assert "<script" not in text and "javascript:" not in text and not re.search(r"\son\w+=", text), picture.name

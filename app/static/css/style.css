@@ -1,19 +1,110 @@
 /*
-  Supplemental styles only — layout (navbar, containers, spacing, dark/light theme)
-  is handled by Bootstrap 5 utility classes directly in the templates, plus the
-  data-bs-theme toggle in layout.html.
+  The look shared by every page. Bootstrap does the layout; this file sets the colours, the font and the cards.
 
-  Add rules here as you need something Bootstrap doesn't already give you a class for.
+  scenes.css  the animated pictures and how things move
+  home.css    extra rules for the home page only
 */
 
+/* --- Colours --- */
+
+:root {
+  --space: #1c2238;
+  --land: #b9c6ab;
+  --moon: #b3b4bd;
+  --woods: #4f6350;
+  --star: #f3eee4;
+  --coral: #de8a62;
+  --coral-light: #eaa280;
+
+  --bs-body-font-family: Outfit, system-ui, sans-serif;
+  --bs-primary: var(--coral);
+}
+
+/* The light and dark themes change the cards. The world behind them stays the same, except the forest, which turns to night. */
+[data-bs-theme="light"] {
+  --card: #fbf7ef;
+  --bs-body-color: #1f2740;
+  --bs-body-bg: #fffdf8;
+  --bs-tertiary-bg: #f1eadc;
+  --bs-border-color: #d9d0bf;
+  --bs-link-color: #9e4924;
+  --bs-link-color-rgb: 158, 73, 36;
+  --bs-link-hover-color-rgb: 115, 50, 22;
+}
+[data-bs-theme="dark"] {
+  --card: #27304f;
+  --bs-body-color: #f3eee4;
+  --bs-body-bg: #1c2238;
+  --bs-tertiary-bg: #323c60;
+  --bs-border-color: #4b5780;
+  --bs-link-color: #eaa280;
+  --bs-link-color-rgb: 234, 162, 128;
+  --bs-link-hover-color-rgb: 245, 192, 166;
+}
+
+/* --- The world behind a page ---
+   Each template picks one with the "world" block: home, earth, moon or space. */
+
+body { background: var(--space) url("../img/stars.svg") center top / 1600px auto; }
+.world-earth { background: var(--land); }
+
+/* Faint triangles that stay still while the page scrolls over them. */
+.world-earth::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("../img/mesh.svg") center / cover;
+}
+
+/* The footer is the ground the scene stands on. */
+footer { background: var(--space); color: var(--star); }
+.world-home footer, .world-moon footer { background: var(--moon); color: #1f2740; }
+.world-earth footer { background: var(--woods); }
+
+/* --- Parts --- */
+
+.navbar { background: var(--space); }
 .navbar-nav .nav-link.active {
   text-decoration: underline;
   text-underline-offset: 6px;
   text-decoration-thickness: 2px;
 }
 
+.btn-primary {
+  --bs-btn-bg: var(--coral); --bs-btn-border-color: var(--coral); --bs-btn-color: var(--space);
+  --bs-btn-hover-bg: var(--coral-light); --bs-btn-hover-border-color: var(--coral-light); --bs-btn-hover-color: var(--space);
+  --bs-btn-active-bg: var(--coral-light); --bs-btn-active-border-color: var(--coral-light); --bs-btn-active-color: var(--space);
+  font-weight: 600;
+}
+
+.paper-card { background: var(--card); color: var(--bs-body-color); border-radius: 20px; padding: 1.75rem; }
+
+/* A card that holds a whole page, such as a post or a form. */
+.page-card { padding: clamp(1.25rem, 4vw, 2.5rem); }
+
+.form-control:focus { border-color: var(--coral); box-shadow: 0 0 0 .25rem rgba(222, 138, 98, .3); }
+
 /* Keeps the line breaks people type into a post. */
 .post-content {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* --- Earth pages: forest greens instead of navy, and a night forest in the dark theme --- */
+
+.world-earth { --bs-body-color: #22302c; }
+.world-earth .navbar { background: #3b5146; --bs-body-bg: #30443a; --bs-border-color: #5d7567; }
+
+[data-bs-theme="dark"] .world-earth {
+  --land: #2b4038;
+  --card: #354d43;
+  --bs-body-color: #f0ede2;
+  --bs-body-bg: #263a32;
+  --bs-tertiary-bg: #3f5a4e;
+  --bs-border-color: #55705f;
+}
+[data-bs-theme="dark"] .world-earth .navbar { background: #1e2f29; --bs-body-bg: #263a32; --bs-border-color: #4b6356; }
+[data-bs-theme="dark"] .world-earth footer { background: #1a2a26; }
+[data-bs-theme="dark"] .world-earth::before { opacity: .45; }
+[data-bs-theme="dark"] .scene-woods { background-image: url("../img/woods-night.svg"); }

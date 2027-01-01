@@ -1,80 +1,97 @@
 {% extends "layout.html" %}
+{% import "_scenes.html" as scenes %}
+
+{# Home page, drawn as one trip: space (who Atal is, why to join), Earth (projects), space again (posts), the Moon. #}
+
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/home.css') }}?v={{ style_version('home.css') }}">
+{% endblock %}
+{% block world %}home{% endblock %}
+
 {% block content %}
 
-{# Home page: who Atal is next to why to join, then his projects, then the latest public posts. #}
+{# The intro and the landscape share one picture, so the trees show below the buttons and invite people to scroll. #}
+<section class="in-space intro pt-5">
+  {{ scenes.sky() }}
+  <div class="container-lg">
+    <div class="row gy-5 gx-lg-5 align-items-center">
 
-<section class="container-lg py-5">
-  <div class="row gy-5 gx-lg-5 align-items-center">
-
-    <div class="col-12 col-lg-7">
-      <h1 class="display-5 fw-semibold mb-3">Hi, I'm Atal.</h1>
-      <p class="lead mb-3">I'm a Computer Science with AI graduate from the University of Sheffield. I build web apps and machine learning projects, mostly in Python.</p>
-      <p class="text-body-secondary mb-4">I made Bugs &amp; Buds, the site you're on. It's where I write about what I'm building, what broke and how I fixed it.</p>
-      <div class="d-flex flex-wrap gap-2">
-        <a class="btn btn-outline-secondary text-body" href="https://github.com/Atalky" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn btn-outline-secondary text-body" href="https://www.linkedin.com/in/atal-yousafzai" target="_blank" rel="noopener">LinkedIn</a>
-        {% if owner %}
-        <a class="btn btn-outline-secondary text-body" href="/profile/{{ owner.username }}">My posts</a>
-        {% endif %}
-      </div>
-    </div>
-
-    <div class="col-12 col-lg-5">
-      <div class="p-4 rounded border bg-body-tertiary">
-        <h2 class="h4 fw-semibold mb-2">See what your friends are building</h2>
-        <p class="text-body-secondary mb-4">Follow your friends and their posts land in your Following feed. Post your own projects so they can follow along too.</p>
+      <div class="col-12 col-lg-7">
+        <h1 class="fw-bold mb-4">Hi, I'm Atal.</h1>
+        <p class="fs-4 mb-3">I'm a Computer Science with AI graduate from the University of Sheffield. I build web apps and machine learning projects, mostly in Python.</p>
+        <p class="mb-4">I made Bugs &amp; Buds, the site you're on. It's where I write about what I'm building, what broke and how I fixed it.</p>
         <div class="d-flex flex-wrap gap-2">
-          {% if request.session.get("user_id") %}
-          <a class="btn btn-primary" href="/blog/new">Write a post</a>
-          <a class="btn btn-outline-secondary text-body" href="/explore?tab=following">Following feed</a>
-          {% else %}
-          <a class="btn btn-primary" href="/register">Create an account</a>
-          <a class="btn btn-outline-secondary text-body" href="/explore">Explore posts</a>
+          <a class="btn btn-primary" href="https://github.com/Atalky" target="_blank" rel="noopener">GitHub</a>
+          <a class="btn btn-outline-light" href="https://www.linkedin.com/in/atal-yousafzai" target="_blank" rel="noopener">LinkedIn</a>
+          {% if owner %}
+          <a class="btn btn-outline-light" href="/profile/{{ owner.username }}">My posts</a>
           {% endif %}
         </div>
       </div>
-    </div>
 
+      <div class="col-12 col-lg-5">
+        <div class="paper-card">
+          <h2 class="fw-bold mb-3">See what your friends are building</h2>
+          <p class="mb-4">Follow your friends and their posts land in your Following feed. Post your own projects so they can follow along too.</p>
+          <div class="d-flex flex-wrap gap-2">
+            {% if request.session.get("user_id") %}
+            <a class="btn btn-primary" href="/blog/new">Write a post</a>
+            <a class="btn btn-outline-secondary text-body" href="/explore?tab=following">Following feed</a>
+            {% else %}
+            <a class="btn btn-primary" href="/register">Create an account</a>
+            <a class="btn btn-outline-secondary text-body" href="/explore">Explore posts</a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+    </div>
   </div>
 </section>
 
 {% if projects %}
-<section class="container-lg pb-5">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="h4 mb-0">My projects</h2>
-    <a class="btn btn-outline-secondary text-body btn-sm" href="/profile/{{ owner.username }}/projects">See all</a>
-  </div>
-  <div class="row g-3">
-    {% for project in projects %}
-    {# The first project gets the full width. Only the first line of a description is shown here. #}
-    <div class="col-12{% if not loop.first %} col-md-6{% endif %}">
-      <article class="h-100 p-4 rounded border">
-        <h3 class="{{ 'h5' if loop.first else 'h6' }} fw-semibold text-break mb-2">{{ project.name }}</h3>
-        {% if project.description %}
-        <p class="text-body-secondary text-break mb-0">{{ project.description.splitlines()[0] | truncate(220) }}</p>
-        {% endif %}
-      </article>
+<section class="on-earth py-4">
+  <div class="container-lg">
+    <div class="d-flex justify-content-between align-items-baseline mb-4">
+      <h2 class="display-6 fw-bold mb-0">My projects</h2>
+      <a class="see-all" href="/profile/{{ owner.username }}/projects">See all</a>
     </div>
-    {% endfor %}
+    <div class="row g-3">
+      {% for project in projects %}
+      {# The first project gets the full width. Only the first line of a description is shown here. #}
+      <div class="col-12{% if not loop.first %} col-md-6{% endif %}">
+        <article class="paper-card h-100{% if loop.first %} top-card{% endif %}">
+          <h3 class="{{ 'h2' if loop.first else 'h5' }} fw-semibold text-break mb-2">{{ project.name }}</h3>
+          {% if project.description %}
+          <p class="text-break mb-0">{{ project.description.splitlines()[0] | truncate(220) }}</p>
+          {% endif %}
+        </article>
+      </div>
+      {% endfor %}
+    </div>
   </div>
 </section>
 {% endif %}
 
+{{ scenes.earth() }}
+
 {% if recent_posts %}
-<section class="container-lg pb-5">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="h4 mb-0">Latest posts</h2>
-    <a class="btn btn-outline-secondary text-body btn-sm" href="/explore">See all</a>
-  </div>
-  <div class="list-group">
+<section class="in-space py-4">
+  <div class="container-lg">
+    <div class="d-flex justify-content-between align-items-baseline mb-4">
+      <h2 class="display-6 fw-bold mb-0">Latest posts</h2>
+      <a class="see-all" href="/explore">See all</a>
+    </div>
     {% for post in recent_posts %}
-    <a class="list-group-item list-group-item-action py-3" href="{{ url_for('blog_detail', blog_id=post.id) }}">
-      <div class="fw-medium text-body-emphasis text-break">{{ post.title }}</div>
-      <div class="small text-body-secondary">{{ post.author.username }} · {{ post.date_posted.strftime("%d %b %Y") }}</div>
+    <a class="post-row" href="{{ url_for('blog_detail', blog_id=post.id) }}">
+      <span class="post-title">{{ post.title }}</span>
+      <span>{{ post.author.username }}, {{ post.date_posted.strftime("%d %b %Y") }}</span>
     </a>
     {% endfor %}
   </div>
 </section>
 {% endif %}
+
+{{ scenes.moon() }}
 
 {% endblock %}

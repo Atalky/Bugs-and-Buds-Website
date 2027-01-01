@@ -1,33 +1,35 @@
 {% extends "layout.html" %}
+{% import "_scenes.html" as scenes %}
+{% block world %}earth{% endblock %}
 {% block content %}
 
 <div class="container-lg my-5">
   <div class="row justify-content-center">
     <div class="col-12 col-lg-8">
+      <div class="paper-card page-card">
+        <h1 class="h2 fw-semibold mb-4">{{ title }}</h1>
 
-      <h1 class="h2 fw-semibold mb-4">{{ title }}</h1>
+        {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endif %}
 
-      {% if error %}
-      <div class="alert alert-danger" role="alert">{{ error }}</div>
-      {% endif %}
-
-      <form method="post" action="{% if post %}/blog/{{ post.id }}/edit{% else %}/blog/new{% endif %}">
-        <div class="mb-3">
-          <label for="title" class="form-label">Title</label>
-          <input type="text" class="form-control form-control-lg" id="title" name="title" value="{{ post_title }}" maxlength="{{ title_max_length }}" required autofocus>
-        </div>
-        <div class="mb-4">
-          <label for="content" class="form-label">Post</label>
-          {# The newline after the tag is dropped by browsers, so it doesn't end up in the post. #}
-          <textarea class="form-control" id="content" name="content" rows="14" placeholder="What did you build, break or fix?" required>
+        <form method="post" action="{% if post %}/blog/{{ post.id }}/edit{% else %}/blog/new{% endif %}">
+          <div class="mb-3">
+            <label for="title" class="form-label">Title</label>
+            <input type="text" class="form-control form-control-lg" id="title" name="title" value="{{ post_title }}" maxlength="{{ title_max_length }}" required autofocus>
+          </div>
+          <div class="mb-4">
+            <label for="content" class="form-label">Post</label>
+            {# The newline after the tag is dropped by browsers, so it doesn't end up in the post. #}
+            <textarea class="form-control" id="content" name="content" rows="14" placeholder="What did you build, break or fix?" required>
 {{ post_content }}</textarea>
-        </div>
-        <div class="d-flex gap-2">
-          <button type="submit" class="btn btn-primary px-4">{% if post %}Save changes{% else %}Publish{% endif %}</button>
-          <a class="btn btn-outline-secondary text-body" href="{% if post %}/blog/{{ post.id }}{% else %}/explore{% endif %}">Cancel</a>
-        </div>
-      </form>
-
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary px-4">{% if post %}Save changes{% else %}Publish{% endif %}</button>
+            <a class="btn btn-outline-secondary text-body" href="{% if post %}/blog/{{ post.id }}{% else %}/explore{% endif %}">Cancel</a>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </div>

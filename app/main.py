@@ -27,7 +27,7 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 # Goes in the stylesheet's address, so browsers fetch it again after a change instead of using an old copy.
-templates.env.globals["style_version"] = lambda: int((BASE_DIR / "static/css/style.css").stat().st_mtime)
+templates.env.globals["style_version"] = lambda name: int((BASE_DIR / "static/css" / name).stat().st_mtime)
 
 '''
 Cookies - middleware 

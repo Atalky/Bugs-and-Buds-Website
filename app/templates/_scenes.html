@@ -1,0 +1,177 @@
+{#
+  The animated scenes. They are decoration, so screen readers skip them.
+    sky, earth, moon        the three big ones on the home page
+    woods, moonbase, drift  small ones for the bottom of other pages
+    card_top, card_sides    life around a card: put both inside the card
+    air                     clouds and birds behind the whole page
+
+  walker: something that crosses the whole page.
+    x        where it starts, as a percentage across the page (and where it stays if animations are off)
+    y        height above the bottom of the scene, in %
+    seconds  how long one trip takes
+    step     how long one leg swing takes
+    move     extra movement while it travels, such as "hop" or "float"
+    back     true to go right to left
+  still: something that stays in one place but can hop or float there.
+#}
+{% import "_sprites.html" as art %}
+{% set purple = {"base": "#b59ac0", "dark": "#9a80a8", "light": "#cbb3d4"} %}
+
+{% macro walker(x, y, seconds, step=0.5, move="", back=false) %}
+{# A negative delay starts the trip part-way through, so the scene is never empty when the page opens. #}
+{% set progress = (x + 14) / 118 %}
+<div class="walker{% if back %} walker-back{% endif %}"
+     style="--x: {{ x }}vw; --seconds: {{ seconds }}s; --step: {{ step }}s; --start: {{ "%.1f" | format(-seconds * (1 - progress if back else progress)) }}s; bottom: {{ y }}%">
+  <div class="{{ move }}">{{ caller() }}</div>
+</div>
+{% endmacro %}
+
+{% macro still(x, y, move="", start=0) %}
+<div class="still" style="left: {{ x }}%; bottom: {{ y }}%">
+  <div class="{{ move }}" style="animation-delay: -{{ start }}s">{{ caller() }}</div>
+</div>
+{% endmacro %}
+
+{# Walks along the top of a card, turns round at the end and walks back. #}
+{% macro pacer(width, seconds, start, step=0.5, move="") %}
+<div class="pacer" style="--w: {{ width }}px; --seconds: {{ seconds }}s; --start: -{{ start * seconds }}s; --step: {{ step }}s; --x: {{ start * 100 }}%">
+  <div class="turn"><div class="{{ move }}">{{ caller() }}</div></div>
+</div>
+{% endmacro %}
+
+{# Flies in a loop beside a card. side is "left" or "right", y is how far down the card it is. #}
+{% macro flyer(side, y, seconds, start=0) %}
+<div class="flyer flyer-{{ side }}" style="top: {{ y }}; --seconds: {{ seconds }}s; --start: -{{ start }}s">
+  <div class="turn">{{ caller() }}</div>
+</div>
+{% endmacro %}
+
+{# Sits behind the intro. Everyone is in the landscape below the text, so nothing crosses the words. #}
+{% macro sky() %}
+<div class="scene scene-sky" aria-hidden="true">
+  <div class="landscape">
+    {% call walker(36, 88, 26, move="climb") %}{{ art.rocket(110) }}{% endcall %}
+    {% call still(7, 80, "float", 3) %}{{ art.satellite(92) }}{% endcall %}
+    {% call still(73, 74, "float", 1) %}{{ art.astronaut(66) }}{% endcall %}
+    {% call still(90, 86, "float", 5) %}{{ art.ringed_planet(76) }}{% endcall %}
+
+    {% call walker(16, 63, 150) %}{{ art.cloud(190) }}{% endcall %}
+    {% call walker(56, 69, 200) %}{{ art.cloud(140) }}{% endcall %}
+    {% call walker(44, 57, 24) %}{{ art.bird(36) }}{% endcall %}
+    {% call walker(40, 53, 24) %}{{ art.bird(28) }}{% endcall %}
+
+    {% call walker(30, 7, 40, 0.38) %}{{ art.fox(86) }}{% endcall %}
+    {% call walker(62, 5, 28, move="hop") %}{{ art.rabbit(46) }}{% endcall %}
+    {% call walker(69, 7.5, 28, move="hop") %}{{ art.rabbit(36) }}{% endcall %}
+  </div>
+</div>
+{% endmacro %}
+
+{# A beach, the sea and its floor, then the underside of the world with space below. #}
+{% macro earth() %}
+{% set gold = {"base": "#e3c77e", "dark": "#c9a552"} %}
+<div class="scene scene-earth" aria-hidden="true">
+  {% call walker(58, 71, 120) %}{{ art.boat(74) }}{% endcall %}
+
+  {% call walker(18, 44, 75, move="swim") %}{{ art.whale(330) }}{% endcall %}
+  {% call walker(72, 59, 60, 1.1, back=true, move="swim") %}{{ art.turtle(112) }}{% endcall %}
+
+  {% call walker(46, 65, 30, move="swim") %}{{ art.fish(50) }}{% endcall %}
+  {% call walker(50, 62, 30, move="swim") %}{{ art.fish(42) }}{% endcall %}
+  {% call walker(43, 61, 30, move="swim") %}{{ art.fish(38) }}{% endcall %}
+  {% call walker(48, 58.5, 30, move="swim") %}{{ art.fish(46) }}{% endcall %}
+
+  {% call walker(80, 46, 38, back=true, move="swim") %}{{ art.fish(44, **gold) }}{% endcall %}
+  {% call walker(76.5, 43, 38, back=true, move="swim") %}{{ art.fish(36, **gold) }}{% endcall %}
+  {% call walker(82, 41, 38, back=true, move="swim") %}{{ art.fish(40, **gold) }}{% endcall %}
+
+  {% call still(11, 52, "bob", 1) %}{{ art.jellyfish(46) }}{% endcall %}
+  {% call still(56, 42, "bob", 3) %}{{ art.jellyfish(40) }}{% endcall %}
+  {% call still(90, 47, "bob", 5) %}{{ art.jellyfish(52) }}{% endcall %}
+</div>
+{% endmacro %}
+
+{% macro moon() %}
+<div class="scene scene-moon" aria-hidden="true">
+  {% call walker(20, 70, 48, move="float") %}{{ art.ufo(118) }}{% endcall %}
+  {% call still(62, 71, "float", 4) %}{{ art.astronaut(50) }}{% endcall %}
+
+  {% call still(79, 25) %}{{ art.lander(112) }}{% endcall %}
+  {% call still(73.5, 24) %}{{ art.flag(44) }}{% endcall %}
+  {% call still(64, 21, "moon-hop", 0.6) %}{{ art.astronaut(66) }}{% endcall %}
+
+  {% call walker(14, 19, 62, 0.34) %}{{ art.alien(40) }}{% endcall %}
+  {% call walker(9.5, 18, 62, 0.28) %}{{ art.alien(30, **purple) }}{% endcall %}
+  {% call still(33, 10, "moon-hop", 1.4) %}{{ art.alien(46) }}{% endcall %}
+  {% call walker(46, 7, 70) %}{{ art.rover(104) }}{% endcall %}
+  {% call walker(86, 5, 74, 0.32, back=true) %}{{ art.alien(36, **purple) }}{% endcall %}
+</div>
+{% endmacro %}
+
+{% macro woods() %}
+<div class="scene scene-end scene-woods" aria-hidden="true">
+  {% call walker(22, 9, 34, 0.68) %}{{ art.deer(100) }}{% endcall %}
+  {% call walker(12, 7, 34) %}{{ art.deer(68, antlers=false) }}{% endcall %}
+  {% call walker(70, 11, 40, 0.38, back=true) %}{{ art.fox(78) }}{% endcall %}
+  {% call walker(48, 5, 28, move="hop") %}{{ art.rabbit(42) }}{% endcall %}
+  {% call walker(84, 4, 85, 0.24, back=true) %}{{ art.hedgehog(46) }}{% endcall %}
+  {% call walker(34, 3, 110, 0.18) %}{{ art.ladybird(20) }}{% endcall %}
+</div>
+{% endmacro %}
+
+{% macro moonbase() %}
+<div class="scene scene-end scene-moonbase" aria-hidden="true">
+  {% call walker(30, 76, 48, move="float") %}{{ art.ufo(96) }}{% endcall %}
+  {% call still(80, 34) %}{{ art.lander(100) }}{% endcall %}
+  {% call still(74, 32) %}{{ art.flag(40) }}{% endcall %}
+  {% call still(64, 27, "moon-hop", 0.6) %}{{ art.astronaut(60) }}{% endcall %}
+  {% call walker(16, 24, 62, 0.34) %}{{ art.alien(38) }}{% endcall %}
+  {% call walker(11, 23, 62, 0.28) %}{{ art.alien(28, **purple) }}{% endcall %}
+  {% call still(36, 12, "moon-hop", 1.4) %}{{ art.alien(42) }}{% endcall %}
+  {% call walker(50, 8, 70) %}{{ art.rover(96) }}{% endcall %}
+</div>
+{% endmacro %}
+
+{% macro drift() %}
+<div class="scene scene-end scene-drift" aria-hidden="true">
+  {% call walker(24, 60, 26, move="climb") %}{{ art.rocket(110) }}{% endcall %}
+  {% call still(10, 22, "float", 3) %}{{ art.satellite(92) }}{% endcall %}
+  {% call still(68, 34, "float", 1) %}{{ art.astronaut(66) }}{% endcall %}
+  {% call still(86, 62, "float", 5) %}{{ art.ringed_planet(74) }}{% endcall %}
+</div>
+{% endmacro %}
+
+{# What lives on top of a card. #}
+{% macro card_top() %}
+<div class="scene-bits card-top" aria-hidden="true">
+  <div class="plant" style="left: 2%">{{ art.flower(30) }}</div>
+  <div class="plant" style="left: 6.5%">{{ art.flower(22, "#cbb3d4", "#b59ac0") }}</div>
+  <div class="plant" style="right: 7%">{{ art.flower(24, "#f3e7d8", "#e0d0ba") }}</div>
+  <div class="plant" style="right: 2%">{{ art.flower(34) }}</div>
+  {% call pacer(70, 36, 0.2, 0.38) %}{{ art.fox(70) }}{% endcall %}
+  {% call pacer(36, 26, 0.35, move="hop") %}{{ art.rabbit(36) }}{% endcall %}
+  {% call pacer(18, 90, 0.1, 0.18) %}{{ art.ladybird(18) }}{% endcall %}
+</div>
+{% endmacro %}
+
+{# What flies beside a card. Phones have no room at the sides, so these are hidden there. #}
+{% macro card_sides() %}
+<div class="scene-bits card-sides" aria-hidden="true">
+  {% call flyer("left", "7%", 11, 2) %}{{ art.bee(34) }}{% endcall %}
+  {% call flyer("right", "22%", 15, 6) %}{{ art.butterfly(38) }}{% endcall %}
+  {% call flyer("left", "50%", 17, 9) %}{{ art.butterfly(32, "#cbb3d4", "#9a80a8") }}{% endcall %}
+  {% call flyer("right", "66%", 12, 4) %}{{ art.bee(30) }}{% endcall %}
+  <div class="climber"><div>{{ art.ladybird(24) }}</div></div>
+</div>
+{% endmacro %}
+
+{# Clouds and birds that cross the whole page behind the card. #}
+{% macro air() %}
+<div class="scene-bits air" aria-hidden="true">
+  {% call walker(4, 84, 170) %}{{ art.cloud(190) }}{% endcall %}
+  {% call walker(80, 62, 210) %}{{ art.cloud(150) }}{% endcall %}
+  {% call walker(70, 74, 26) %}{{ art.bird(38) }}{% endcall %}
+  {% call walker(65, 71, 26) %}{{ art.bird(28) }}{% endcall %}
+  {% call walker(18, 46, 32, back=true) %}{{ art.bird(34) }}{% endcall %}
+</div>
+{% endmacro %}

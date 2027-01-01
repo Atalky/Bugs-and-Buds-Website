@@ -1,0 +1,42 @@
+/*
+  The home page only: space at the top, Earth in the middle, the Moon at the bottom.
+  The shared colours and cards are in style.css, and the scenes are in scenes.css.
+*/
+
+.in-space { color: var(--star); }
+
+/* The space under the intro is where the landscape shows. */
+.intro { --landscape: max(560px, 35vw); position: relative; padding-bottom: calc(var(--landscape) + 1rem); }
+[data-bs-theme="dark"] .intro .paper-card { background: var(--space); }
+.world-home .navbar { background: transparent; }
+
+.on-earth { background: var(--land); color: #1f2740; position: relative; isolation: isolate; }
+
+/* Faint triangles behind the projects, faded out where they meet the scenes. */
+.on-earth::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("../img/mesh.svg") center / cover;
+  mask-image: linear-gradient(transparent, #000 18%, #000 78%, transparent);
+}
+
+.world-home h1 { font-size: clamp(3.25rem, 6.6vw, 5.25rem); line-height: 1; letter-spacing: -.035em; }
+.world-home h2 { letter-spacing: -.025em; }
+.see-all { color: inherit; font-weight: 600; }
+
+.top-card { background: var(--space); color: var(--star); }
+
+.post-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem 1.5rem;
+  padding: 1.25rem 0;
+  border-top: 2px solid #59648a;
+  color: inherit;
+  text-decoration: none;
+}
+.post-row:hover .post-title { text-decoration: underline; }
+.post-title { font-size: 1.3rem; font-weight: 600; overflow-wrap: anywhere; }

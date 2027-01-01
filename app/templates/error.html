@@ -1,15 +1,18 @@
 {% extends "layout.html" %}
+{% import "_scenes.html" as scenes %}
+{% block world %}space{% endblock %}
+{% block scene %}{{ scenes.drift() }}{% endblock %}
 
 {% block content %}
 
 <div class="container my-5">
   <div class="row">
-    <div class="col-12 col-md-8 mx-auto text-center">
-
-      <h1 class="display-1">{{ status_code }}</h1>
-      <p class="lead">{{ message }}</p>
-      <a href="/" class="btn btn-outline-dark mt-3">Back home</a>
-
+    <div class="col-12 col-md-8 col-lg-6 mx-auto text-center">
+      <div class="paper-card page-card">
+        <h1 class="display-1">{{ status_code }}</h1>
+        <p class="lead">{{ message }}</p>
+        <a href="/" class="btn btn-primary mt-3">Back home</a>
+      </div>
     </div>
   </div>
 </div>

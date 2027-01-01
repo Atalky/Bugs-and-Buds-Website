@@ -1,34 +1,35 @@
 {% extends "layout.html" %}
+{% block world %}moon{% endblock %}
 {% block content %}
 
 <div class="container-lg my-5">
   <div class="row justify-content-center">
     <div class="col-12 col-lg-8">
+      <div class="paper-card page-card">
+        <h1 class="h2 fw-semibold mb-4">{{ title }}</h1>
 
-      <h1 class="h2 fw-semibold mb-4">{{ title }}</h1>
+        {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endif %}
 
-      {% if error %}
-      <div class="alert alert-danger" role="alert">{{ error }}</div>
-      {% endif %}
-
-      <form method="post" action="{% if project %}/projects/{{ project.id }}/edit{% else %}/projects/new{% endif %}">
-        <div class="mb-3">
-          <label for="name" class="form-label">Name</label>
-          <input type="text" class="form-control form-control-lg" id="name" name="name" value="{{ project_name }}" maxlength="{{ name_max_length }}" required autofocus>
-        </div>
-        <div class="mb-4">
-          <label for="description" class="form-label">Description</label>
-          {# The newline after the tag is dropped by browsers, so it doesn't end up in the description. #}
-          <textarea class="form-control" id="description" name="description" rows="8" placeholder="What does it do, and what is it built with?" aria-describedby="description-help">
+        <form method="post" action="{% if project %}/projects/{{ project.id }}/edit{% else %}/projects/new{% endif %}">
+          <div class="mb-3">
+            <label for="name" class="form-label">Name</label>
+            <input type="text" class="form-control form-control-lg" id="name" name="name" value="{{ project_name }}" maxlength="{{ name_max_length }}" required autofocus>
+          </div>
+          <div class="mb-4">
+            <label for="description" class="form-label">Description</label>
+            {# The newline after the tag is dropped by browsers, so it doesn't end up in the description. #}
+            <textarea class="form-control" id="description" name="description" rows="8" placeholder="What does it do, and what is it built with?" aria-describedby="description-help">
 {{ project_description }}</textarea>
-          <div id="description-help" class="form-text">Web addresses turn into links.</div>
-        </div>
-        <div class="d-flex gap-2">
-          <button type="submit" class="btn btn-primary px-4">{% if project %}Save changes{% else %}Add project{% endif %}</button>
-          <a class="btn btn-outline-secondary text-body" href="/profile/{{ viewer.username }}/projects">Cancel</a>
-        </div>
-      </form>
-
+            <div id="description-help" class="form-text">Web addresses turn into links.</div>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary px-4">{% if project %}Save changes{% else %}Add project{% endif %}</button>
+            <a class="btn btn-outline-secondary text-body" href="/profile/{{ viewer.username }}/projects">Cancel</a>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </div>

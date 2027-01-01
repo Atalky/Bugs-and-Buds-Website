@@ -1,32 +1,37 @@
 {% extends "layout.html" %}
+{% import "_scenes.html" as scenes %}
+{% block world %}earth{% endblock %}
+{% block scene %}{{ scenes.air() }}{{ scenes.woods() }}{% endblock %}
 {% block content %}
 
 <div class="container-lg my-5">
   <div class="row justify-content-center">
     <article class="col-12 col-lg-8">
+      <div class="paper-card page-card living-card">
+        {{ scenes.card_top() }}
+        {{ scenes.card_sides() }}
+        <h1 class="fw-semibold text-break mb-2">{{ blog.title }}</h1>
 
-      <h1 class="fw-semibold text-break mb-2">{{ blog.title }}</h1>
-
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-3 mb-4">
-        <p class="small text-body-secondary mb-0">
-          <a class="link-body-emphasis text-decoration-none fw-medium" href="/profile/{{ blog.author.username }}">{{ blog.author.username }}</a>
-          · {{ blog.date_posted.strftime("%d %b %Y") }}
-        </p>
-        {# Only hides the buttons. The real ownership check is get_own_post in main.py. #}
-        {% if viewer and viewer.id == blog.author_id %}
-        <div class="d-flex gap-2">
-          <a class="btn btn-outline-secondary text-body btn-sm" href="/blog/{{ blog.id }}/edit">Edit</a>
-          <form method="post" action="/blog/{{ blog.id }}/delete" onsubmit="return confirm('Delete this post? This cannot be undone.')">
-            <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
-          </form>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-3 mb-4">
+          <p class="small text-body-secondary mb-0">
+            <a class="link-body-emphasis text-decoration-none fw-medium" href="/profile/{{ blog.author.username }}">{{ blog.author.username }}</a>
+            · {{ blog.date_posted.strftime("%d %b %Y") }}
+          </p>
+          {# Only hides the buttons. The real ownership check is get_own_post in main.py. #}
+          {% if viewer and viewer.id == blog.author_id %}
+          <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary text-body btn-sm" href="/blog/{{ blog.id }}/edit">Edit</a>
+            <form method="post" action="/blog/{{ blog.id }}/delete" onsubmit="return confirm('Delete this post? This cannot be undone.')">
+              <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+            </form>
+          </div>
+          {% endif %}
         </div>
-        {% endif %}
+
+        <div class="post-content">{{ blog.content }}</div>
+
+        <p class="mt-5 mb-0"><a href="/explore">Back to Explore</a></p>
       </div>
-
-      <div class="post-content">{{ blog.content }}</div>
-
-      <p class="mt-5 mb-0"><a href="/explore">Back to Explore</a></p>
-
     </article>
   </div>
 </div>

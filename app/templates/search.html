@@ -1,38 +1,45 @@
 {% extends "layout.html" %}
+{% import "_scenes.html" as scenes %}
+{% block world %}earth{% endblock %}
+{% block scene %}{{ scenes.air() }}{{ scenes.woods() }}{% endblock %}
 {% block content %}
 <div class="container my-4">
-  <div class="row"><div class="col-12 col-md-8 col-lg-6 mx-auto">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+      <div class="paper-card page-card living-card">
+        {{ scenes.card_top() }}
+        {{ scenes.card_sides() }}
+        <form method="get" action="/search" class="d-flex gap-2 mb-4">
+          <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search people and posts" aria-label="Search people and posts" autofocus>
+          <button class="btn btn-primary" type="submit">Search</button>
+        </form>
 
-    <form method="get" action="/search" class="d-flex gap-2 mb-4">
-      <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search people and posts" aria-label="Search people and posts" autofocus>
-      <button class="btn btn-primary" type="submit">Search</button>
-    </form>
+        {% if not q %}
+          <p class="text-muted">Type a username, or a word from a post.</p>
+        {% else %}
+          <h2 class="h6 fw-semibold">People</h2>
+          {% if users %}
+          <ul class="list-group">
+            {% for u in users %}
+              <li class="list-group-item">
+                <a href="/profile/{{ u.username }}" class="fw-semibold">{{ u.username }}</a>
+                {% if u.biography %}<div class="small text-muted">{{ u.biography[:100] }}</div>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="text-muted">No accounts match "{{ q }}".</p>
+          {% endif %}
 
-    {% if not q %}
-      <p class="text-muted">Type a username, or a word from a post.</p>
-    {% else %}
-      <h2 class="h6 fw-semibold">People</h2>
-      {% if users %}
-      <ul class="list-group">
-        {% for u in users %}
-          <li class="list-group-item">
-            <a href="/profile/{{ u.username }}" class="fw-semibold">{{ u.username }}</a>
-            {% if u.biography %}<div class="small text-muted">{{ u.biography[:100] }}</div>{% endif %}
-          </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="text-muted">No accounts match "{{ q }}".</p>
-      {% endif %}
-
-      <h2 class="h6 fw-semibold mt-4">Posts</h2>
-      {% if posts %}
-        {% include "_post_list.html" %}
-      {% else %}
-      <p class="text-muted">No posts match "{{ q }}".</p>
-      {% endif %}
-    {% endif %}
-
-  </div></div>
+          <h2 class="h6 fw-semibold mt-4">Posts</h2>
+          {% if posts %}
+            {% include "_post_list.html" %}
+          {% else %}
+          <p class="text-muted">No posts match "{{ q }}".</p>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
 </div>
 {% endblock %}
