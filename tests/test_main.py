@@ -755,6 +755,19 @@ def test_explore_people_lists_accounts_in_pages():
     assert "No more people" in visitor.get("/explore?tab=people&page=10000").text
 
 
+def test_explore_projects_lists_newest_first_in_pages():
+    owner, owner_name = _new_user()
+    names = [_add_project(owner, owner_name, f"About {number}")[1] for number in range(21)]
+
+    visitor = TestClient(app)
+    first, second = [visitor.get(f"/explore?tab=projects&page={number}").text for number in (1, 2)]
+    assert first.index(names[20]) < first.index(names[1])
+    assert names[0] not in first and names[0] in second
+    assert f'href="/profile/{owner_name}/projects"' in first and "About 20" in first
+    assert ">Older<" in first and ">Newer<" in second
+    assert "No more projects" in visitor.get("/explore?tab=projects&page=10000").text
+
+
 def test_bio_can_be_changed_and_removed():
     user, username = _new_user()
     response = user.post(

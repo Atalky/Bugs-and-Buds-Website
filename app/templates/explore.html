@@ -26,6 +26,9 @@
             <a class="nav-link{% if tab == 'following' %} active{% endif %}" href="/explore?tab=following"{% if tab == 'following' %} aria-current="page"{% endif %}>Following</a>
           </li>
           <li class="nav-item">
+            <a class="nav-link{% if tab == 'projects' %} active{% endif %}" href="/explore?tab=projects"{% if tab == 'projects' %} aria-current="page"{% endif %}>Projects</a>
+          </li>
+          <li class="nav-item">
             <a class="nav-link{% if tab == 'people' %} active{% endif %}" href="/explore?tab=people"{% if tab == 'people' %} aria-current="page"{% endif %}>People</a>
           </li>
         </ul>
@@ -39,6 +42,16 @@
           {% endfor %}
         {% elif tab == "people" %}
           <p class="text-body-secondary text-center py-5 mb-0">No {% if page > 1 %}more {% endif %}people to show.</p>
+        {% elif projects %}
+          {% for project in projects %}
+          <article class="py-3 border-bottom">
+            <h2 class="h6 mb-1"><a class="link-body-emphasis text-decoration-none text-break" href="/profile/{{ project.owner.username }}/projects">{{ project.name }}</a></h2>
+            <p class="small text-body-secondary text-break mb-0">by {{ project.owner.username }}</p>
+            {% if project.description %}<p class="small text-body-secondary text-break mt-1 mb-0">{{ project.description | truncate(160) }}</p>{% endif %}
+          </article>
+          {% endfor %}
+        {% elif tab == "projects" %}
+          <p class="text-body-secondary text-center py-5 mb-0">No {% if page > 1 %}more {% endif %}projects to show.</p>
         {% elif posts %}
           {% include "_post_list.html" %}
         {% elif page > 1 %}

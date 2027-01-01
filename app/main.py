@@ -200,20 +200,41 @@ def edit_profile(request: Request, biography: str = Form(""), db: Session = Depe
 
 POSTS_PER_PAGE = 20
 PEOPLE_PER_PAGE = 20
+PROJECTS_PER_PAGE = 20
 TITLE_MAX_LENGTH = 100  # matches BlogBase in schemas.py
 
 
 @app.get("/explore", include_in_schema=False)
 def explore(
     request: Request,
-    tab: Literal["latest", "following", "people"] = "latest",
+    tab: Literal["latest", "following", "projects", "people"] = "latest",
     page: int = Query(1, ge=1, le=10000),
     db: Session = Depends(get_db),
 ):
-    """Posts from everyone ("latest"), posts from followed people ("following"), or all accounts ("people")."""
+    """Posts from everyone ("latest") or followed people ("following"), all projects, or all accounts ("people")."""
     viewer = current_user(request, db)
     if tab == "following" and viewer is None:
         return redirect_to("/login")
+
+    if tab == "projects":
+        projects = (
+            db.query(Project)
+            .options(joinedload(Project.owner))
+            .order_by(Project.created_at.desc(), Project.id.desc())
+            .offset((page - 1) * PROJECTS_PER_PAGE)
+            .limit(PROJECTS_PER_PAGE + 1)
+            .all()
+        )
+        return templates.TemplateResponse(
+            request, "explore.html",
+            {
+                "title": "Explore",
+                "projects": projects[:PROJECTS_PER_PAGE],
+                "has_next": len(projects) > PROJECTS_PER_PAGE,
+                "page": page,
+                "tab": tab,
+            },
+        )
 
     if tab == "people":
         people = (
