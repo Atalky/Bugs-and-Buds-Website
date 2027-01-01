@@ -792,3 +792,72 @@ def test_only_the_owner_sees_the_edit_link():
     assert "Add a bio" in owner.get(f"/profile/{username}").text
     for visitor in (other, TestClient(app)):
         assert "Add a bio" not in visitor.get(f"/profile/{username}").text
+
+
+'''
+Home page
+'''
+
+@pytest.fixture(scope="module")
+def site_owner():
+    """The account the home page shows projects for; returns (logged-in client, username)."""
+    owner = TestClient(app)
+    username = "Atalky"  # capital A, like the live account
+    assert _register(owner, username).status_code == 303
+    return owner, username
+
+
+def _add_named_project(user_client, name, description="Test description"):
+    response = user_client.post(
+        "/projects/new", data={"name": name, "description": description}, follow_redirects=False
+    )
+    assert response.status_code == 303
+
+
+def test_home_introduces_atal_before_the_posts():
+    author, _ = _new_user()
+    _write_post(author)
+    text = TestClient(app).get("/").text
+    assert 'href="https://github.com/Atalky"' in text
+    assert 'href="https://www.linkedin.com/in/atal-yousafzai"' in text
+    assert text.index("I'm Atal") < text.index("Latest posts")
+
+
+def test_home_gives_visitors_a_reason_to_join():
+    text = TestClient(app).get("/").text
+    assert "See what your friends are building" in text
+    assert "Create an account" in text
+
+    user_client, _ = _new_user()
+    text = user_client.get("/").text
+    assert "Create an account" not in text
+    assert 'href="/explore?tab=following"' in text
+
+
+def test_home_lists_the_owners_projects_with_the_top_one_first(site_owner):
+    owner, username = site_owner
+    newer = f"Project {uuid.uuid4().hex}"
+    _add_named_project(owner, "Bugs & Buds")
+    _add_named_project(owner, newer, description="Short summary\nLonger details")
+
+    text = TestClient(app).get("/").text
+    projects = text[text.index("My projects"):]
+    assert projects.index("Bugs &amp; Buds") < projects.index(newer)
+    assert f'href="/profile/{username}/projects"' in projects
+    assert "Short summary" in projects and "Longer details" not in projects
+
+
+def test_home_leaves_out_other_peoples_projects(site_owner):
+    other, username = _new_user()
+    _, other_project = _add_project(other, username)
+
+    # Same name in different capitals, signed up later.
+    copycat = TestClient(app)
+    _register(copycat, "ATALKY")
+    copycat_project = f"Project {uuid.uuid4().hex}"
+    _add_named_project(copycat, copycat_project)
+
+    text = client.get("/").text
+    assert other_project not in text
+    assert copycat_project not in text
+    assert 'href="/profile/ATALKY"' not in text

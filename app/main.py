@@ -17,7 +17,7 @@ from .database import Base, engine, get_db
 from .models import Follow, Like, Post, Project, User
 from .auth import hash_password, verify_password
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 # Password hashing helpers are defined in app/auth.py.
@@ -44,19 +44,41 @@ Base.metadata.create_all(bind=engine)
 '''
 Index
 '''
+SITE_OWNER = "atalky"        # whose projects the home page shows, in any mix of capitals
+TOP_PROJECT = "Bugs & Buds"  # listed first on the home page
+HOME_PROJECTS = 5
+
+
+def get_site_owner(db: Session) -> User | None:
+    # Usernames are case-sensitive, so someone else could sign up as "ATALKY". The oldest account is the real one.
+    return db.query(User).filter(func.lower(User.username) == SITE_OWNER).order_by(User.id).first()
+
+
 @app.get("/", include_in_schema=False)
 def home(request: Request, db: Session = Depends(get_db)):
+    owner = get_site_owner(db)
+    projects = []
+    if owner:
+        projects = (
+            db.query(Project)
+            .filter(Project.owner_id == owner.id)
+            # False sorts before True, so the top project comes first and the rest are newest first.
+            .order_by(Project.name != TOP_PROJECT, Project.created_at.desc(), Project.id.desc())
+            .limit(HOME_PROJECTS)
+            .all()
+        )
+
     recent_posts = (
         db.query(Post)
+        .options(joinedload(Post.author))
         .filter(Post.published == True, Post.visibility == "public")
-        .order_by(Post.date_posted.desc())
+        .order_by(Post.date_posted.desc(), Post.id.desc())
         .limit(3)
         .all()
     )
-    latest_post = recent_posts[0] if recent_posts else None
     return templates.TemplateResponse(
         request, "index.html",
-        {"recent_posts": recent_posts, "latest_post": latest_post},
+        {"owner": owner, "projects": projects, "recent_posts": recent_posts},
     )
 
 '''
