@@ -14,6 +14,11 @@
 
         <form method="post" action="/settings/profile">
           <div class="mb-4">
+            <label for="username" class="form-label">Username</label>
+            <input type="text" class="form-control" id="username" name="username" value="{{ username }}" required aria-describedby="username-help">
+            <div id="username-help" class="form-text">Everyone can see this, so don't use your email. You log in with it too, and changing it changes your profile's address.</div>
+          </div>
+          <div class="mb-4">
             <label for="biography" class="form-label">Bio</label>
             {# The newline after the tag is dropped by browsers, so it doesn't end up in the bio. #}
             <textarea class="form-control" id="biography" name="biography" rows="4" maxlength="{{ bio_max_length }}" placeholder="What are you building or learning?" aria-describedby="biography-help" autofocus>

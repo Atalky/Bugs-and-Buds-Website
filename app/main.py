@@ -157,12 +157,20 @@ def profile_projects(request: Request, username: str, db: Session = Depends(get_
 BIO_MAX_LENGTH = 300
 
 
-def profile_form(request: Request, viewer: User, biography: str, error: str | None = None):
+def username_error(username: str) -> str | None:
+    """Return what is wrong with the username, or None if it is fine."""
+    if "@" in username:
+        return "Usernames can't contain @. Everyone can see them, so please don't use your email address."
+    return None
+
+
+def profile_form(request: Request, viewer: User, username: str, biography: str, error: str | None = None):
     return templates.TemplateResponse(
         request, "profile_form.html",
         {
             "title": "Edit profile",
             "viewer": viewer,
+            "username": username,
             "biography": biography,
             "bio_max_length": BIO_MAX_LENGTH,
             "error": error,
@@ -177,20 +185,39 @@ def edit_profile_page(request: Request, db: Session = Depends(get_db)):
     viewer = current_user(request, db)
     if viewer is None:
         return redirect_to("/login")
-    return profile_form(request, viewer, viewer.biography or "")
+    return profile_form(request, viewer, viewer.username, viewer.biography or "")
 
 
 @app.post("/settings/profile", include_in_schema=False)
-def edit_profile(request: Request, biography: str = Form(""), db: Session = Depends(get_db)):
+def edit_profile(
+    request: Request,
+    username: str = Form(""),
+    biography: str = Form(""),
+    db: Session = Depends(get_db),
+):
     viewer = current_user(request, db)
     if viewer is None:
         return redirect_to("/login")
 
+    username = clean_text(username) or viewer.username
     # Profiles show the bio as one paragraph, so line breaks become spaces.
     biography = " ".join(clean_text(biography).split())
     if len(biography) > BIO_MAX_LENGTH:
-        return profile_form(request, viewer, biography, error=f"Bios can be at most {BIO_MAX_LENGTH} characters.")
+        return profile_form(
+            request, viewer, username, biography, error=f"Bios can be at most {BIO_MAX_LENGTH} characters."
+        )
 
+    # Only checked when it changes, so accounts with an older name can still edit their bio.
+    if username != viewer.username:
+        error = username_error(username)
+        # Capitals are ignored because the home page finds its owner that way (see get_site_owner).
+        taken = db.query(User).filter(func.lower(User.username) == func.lower(username), User.id != viewer.id).first()
+        if error is None and taken:
+            error = "Username already taken"
+        if error:
+            return profile_form(request, viewer, username, biography, error=error)
+
+    viewer.username = username
     viewer.biography = biography or None
     db.commit()
     return redirect_to(f"/profile/{viewer.username}")
@@ -670,6 +697,14 @@ def register(
         return templates.TemplateResponse(
             request, "register.html",
             {"error": "Passwords do not match"},
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    error = username_error(username)
+    if error:
+        return templates.TemplateResponse(
+            request, "register.html",
+            {"error": error},
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 

@@ -801,6 +801,70 @@ def test_editing_a_profile_requires_login():
         assert response.headers["location"] == "/login"
 
 
+def test_sign_up_rejects_an_email_as_username():
+    visitor = TestClient(app)
+    email = f"{_unique_username()}@example.com"
+    response = _register(visitor, email)
+    assert response.status_code == 400
+    assert "Usernames can&#39;t contain @" in response.text
+    assert client.get(f"/profile/{email}").status_code == 404
+
+
+def test_username_can_be_changed():
+    user, old_name = _new_user()
+    post_url, _ = _write_post(user)
+    new_name = _unique_username()
+
+    response = user.post(
+        "/settings/profile", data={"username": f" {new_name}\x00 ", "biography": "Hi"}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/profile/{new_name}"
+    assert client.get(f"/profile/{old_name}").status_code == 404
+    assert new_name in client.get(post_url).text
+    assert user.get("/settings/profile", follow_redirects=False).status_code == 200  # still logged in
+
+    for name, expected in ((new_name, 303), (old_name, 401)):
+        login = TestClient(app).post(
+            "/login", data={"username": name, "password": "correct-password"}, follow_redirects=False
+        )
+        assert login.status_code == expected
+
+
+def test_username_cannot_be_changed_to_an_email_or_a_taken_name():
+    user, username = _new_user()
+    _, taken = _new_user()
+    for name, message in (
+        ("me@example.com", "Usernames can&#39;t contain @"),
+        (taken, "Username already taken"),
+        (taken.upper(), "Username already taken"),
+    ):
+        response = user.post("/settings/profile", data={"username": name, "biography": "My draft"})
+        assert response.status_code == 400
+        assert message in response.text
+        assert name in response.text and "My draft" in response.text
+    assert "No bio yet." in client.get(f"/profile/{username}").text
+
+
+def test_username_capitals_can_be_changed():
+    user, username = _new_user()
+    user.post("/settings/profile", data={"username": username.upper()})
+    assert client.get(f"/profile/{username.upper()}").status_code == 200
+
+
+def test_account_with_an_email_username_can_edit_its_bio_and_rename():
+    user, username = _new_user()
+    email = f"{username}@example.com"
+    with SessionLocal() as db:  # made before sign-up rejected emails
+        db.query(User).filter(User.username == username).update({"username": email})
+        db.commit()
+
+    assert user.post("/settings/profile", data={"username": email, "biography": "Hi"}, follow_redirects=False).status_code == 303
+    assert user.post("/settings/profile", data={"username": username}, follow_redirects=False).status_code == 303
+    assert client.get(f"/profile/{email}").status_code == 404
+    assert client.get(f"/profile/{username}").status_code == 200
+
+
 def test_only_the_owner_sees_the_edit_link():
     owner, username = _new_user()
     other, _ = _new_user()
